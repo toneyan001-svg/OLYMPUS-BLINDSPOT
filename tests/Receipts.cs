@@ -23,16 +23,16 @@ static class ReceiptsTest {
         },arrived.Add);
         var memory=Request();
         var id=book.Expect("PC-01",memory);
-        Check(!memory.Task.IsCompleted,"registration is not acceptance");
+        Check(book.Waiting(id)&&!memory.Task.IsCompleted,"registration is not acceptance");
         book.Applied("bad-id","");
         Check(!memory.Task.IsCompleted,"wrong ID cannot acknowledge");
         book.Applied(id,"");
-        Check(memory.Task.IsCompleted&&memory.Task.Result&&saved.Count==0,"memory-only delivery");
+        Check(!book.Waiting(id)&&memory.Task.IsCompleted&&memory.Task.Result&&saved.Count==0,"memory-only delivery");
         book.Configure(true);
         var docs=Enumerable.Range(1,10).Select(i=>Request()).ToArray();
         for(int i=0;i<docs.Length;i++) {
             string next=book.Expect("Data-"+i,docs[i]);
-            Check(book.Applied(next,"up to "+i),"staged");
+            Check(book.Applied(next,"up to "+i)&&!book.Waiting(next),"staged");
         }
         Check(!docs.Any(t=>t.Task.IsCompleted),"no early receipt");
         Check(book.Flush()&&docs.All(t=>t.Task.IsCompleted&&t.Task.Result),"durable acceptance");

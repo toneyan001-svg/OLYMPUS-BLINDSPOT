@@ -121,6 +121,14 @@ with sync_playwright() as p:
     assert len(case['hosts'])==2 and len(case['rows'])==52 and case['demo'] is False
     page.evaluate("receive({data:{type:'historyFailure'}});receive({data:batch})")
     assert page.evaluate("window.request")=='reject:t1'
+    page.evaluate("""()=>{
+      const post=window.chrome.webview.postMessage;
+      results=[];
+      window.chrome.webview.postMessage=m=>results.push(m);
+      receive({data:{type:'remote',batch:[batch,{...batch,receipt:'t3'}]}});
+      window.chrome.webview.postMessage=post;
+    }""")
+    assert page.evaluate('results')==['reject:t1','reject:t3']
     el('nav [data-action=agents]').click()
     el('[data-action=retryHistory]').click()
     assert page.evaluate("window.request")=='team:retry'

@@ -26,6 +26,9 @@ namespace Olympus {
         readonly Dictionary<string,AuditStats> stats=new Dictionary<string,AuditStats>();
         readonly LocalStore privateStore;
         readonly Dictionary<string,string> seen=new Dictionary<string,string>();
+        readonly Timer batchTimer=new Timer{Interval=100};
+        readonly Dictionary<string,string> batch=new Dictionary<string,string>();
+        int chars;
         readonly Timer commitTimer=new Timer{Interval=2500};
         readonly NotifyIcon tray=new NotifyIcon();
         Hub hub;
@@ -41,6 +44,7 @@ namespace Olympus {
             tray.Icon=Icon;
             tray.Text="BLINDSPOT";
             tray.Click+=(s,e)=>{Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;};
+            batchTimer.Tick+=(s,e)=>DispatchBatch();
             commitTimer.Tick+=(s,e)=>CommitHistory();
         }
         void CloseTeam() {
@@ -49,6 +53,7 @@ namespace Olympus {
             tray.Dispose();
             CommitHistory();
             commitTimer.Dispose();
+            batchTimer.Dispose();
         }
         void ScheduleCommit(bool network) {
             if(!receipts.Enabled||receipts.Blocked)return;
@@ -64,7 +69,30 @@ namespace Olympus {
                 else MessageBox.Show("Could not save history / Не удалось сохранить историю",Title);
             } else if(!closing&&stateDirty) TeamState();
         }
+        // A burst of connected PCs should cross the WebView bridge as one
+        // merge and one checkpoint. The native timer also runs in the tray.
+        void DispatchBatch() {
+            batchTimer.Stop();
+            var valid=batch.Where(p=>receipts.Waiting(p.Key)).ToArray();
+            batch.Clear();chars=0;
+            if(valid.Length==0)return;
+            try {
+                // Each element was encoded by the native JSON serializer.
+                var frames=String.Join(",",valid.Select(p=>p.Value));
+                view.CoreWebView2.PostWebMessageAsJson("{\"type\":\"remote\",\"batch\":["+frames+"]}");
+            } catch(Exception) {
+                foreach(var item in valid)receipts.Reject(item.Key);
+            }
+        }
+        void QueueBatch(Snapshot snapshot,string receipt) {
+            var frame=json.Serialize(new{snapshot,receipt});
+            if(chars+frame.Length>8*1024*1024)DispatchBatch();
+            chars+=frame.Length;
+            batch.Add(receipt,frame);
+            if(!batchTimer.Enabled)batchTimer.Start();
+        }
         void Disconnect() {
+            batchTimer.Stop();batch.Clear();chars=0;
             receipts.Cancel(null);
             var old=hub;
             hub=null;address="";
@@ -95,7 +123,7 @@ namespace Olympus {
                     var summary=new AuditStats(snapshot);
                     var receipt=receipts.Expect(label,reply,()=>stats[label]=summary);
                     if(receipt==null)return;
-                    try { Send(new{type="remote",snapshot,receipt}); }
+                    try {QueueBatch(snapshot,receipt);}
                     catch(Exception) {receipts.Reject(receipt);}
                 }));
             });
@@ -127,7 +155,10 @@ namespace Olympus {
             }
             if(request.StartsWith("receipt:",StringComparison.Ordinal)) {
                 var parts=request.Split(new[]{':'},3);
-                if(parts.Length==3&&receipts.Applied(parts[1],parts[2]))ScheduleCommit(true);
+                if(parts.Length==3) {
+                    foreach(string id in parts[1].Split(','))
+                        if(receipts.Applied(id,parts[2]))ScheduleCommit(true);
+                }
                 if(stateDirty)TeamState();
                 return true;
             }

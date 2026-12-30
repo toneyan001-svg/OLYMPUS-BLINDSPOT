@@ -42,7 +42,10 @@ function agentPanel(){
   return first+(team.devices.length?devices+invite:invite+devices)+history;
 }
 function persist(receipt){
-  if(receipt && historyProblem && team.keep) { send('reject:'+receipt);return; }
+  if(receipt && historyProblem && team.keep) {
+    for(const id of receipt.split(','))send('reject:'+id);
+    return;
+  }
   const canSave=team.keep&&!historyProblem&&sessions.local.hosts.length;
   const history=canSave?JSON.stringify({format:'olympus-v1',demo:false,...sessions.local}):'';
   if(receipt)send('receipt:'+receipt+':'+history);

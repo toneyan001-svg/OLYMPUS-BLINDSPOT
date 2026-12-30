@@ -288,15 +288,30 @@ native?.addEventListener('message',({data:m})=>{
     if(handleTeam(m))return;
     if(m.type==='hash'){pendingHashes.get(m.id)?.(m.value);pendingHashes.delete(m.id);return;}
     if(m.type==='scan'||m.type==='remote'){
-      if(m.type==='scan')scan=false;
-      const machine=Model.snapshot(m.snapshot);
-      const records=m.snapshot.rows.map(Model.normalize);
-      if(records.some(r=>r.host!==machine.host))throw Error();
-      const other=s.hosts.filter(h=>h.host!==machine.host);
-      s.hosts=m.type==='scan'?[machine,...other]:[...other,machine];
-      s.gap=s.gap||!!m.snapshot.gap;
-      addRows(s,records);
-      persist(m.type==='remote'?m.receipt:null);
+      const remote=m.type==='remote';
+      if(!remote)scan=false;
+      const frames=remote&&Array.isArray(m.batch)?m.batch:[m];
+      const validated=[],incoming=[];
+      for(const frame of frames){
+        try{
+          const machine=Model.snapshot(frame.snapshot);
+          const records=frame.snapshot.rows.map(Model.normalize);
+          if(records.some(r=>r.host!==machine.host))throw Error();
+          validated.push({machine,receipt:frame.receipt,gap:!!frame.snapshot.gap});
+          incoming.push(...records);
+        }catch{
+          if(!remote)throw Error();
+          send('reject:'+frame.receipt);
+        }
+      }
+      if(!validated.length)return;
+      addRows(s,incoming);
+      for(const {machine,gap} of validated){
+        const other=s.hosts.filter(h=>h.host!==machine.host);
+        s.hosts=remote?[...other,machine]:[machine,...other];
+        s.gap=s.gap||gap;
+      }
+      persist(remote?validated.map(v=>v.receipt).join(','):null);
     }else if(m.type==='files'){
       addRows(s,m.rows.map(Model.normalize));
       s.gap=s.gap||m.gap;persist();
@@ -304,7 +319,7 @@ native?.addEventListener('message',({data:m})=>{
     else if(m.type==='saved'){toast(t('saved'));return;}
     else if(m.type==='error'){scan=false;toast(t('failedScan'));}
   }catch{
-    if(m.type==='remote'&&m.receipt)send('reject:'+m.receipt);
+    if(m.type==='remote')for(const frame of m.batch||[m])send('reject:'+frame.receipt);
     if(m.type==='scan')scan=false;
     toast(t('failedScan'));
   }

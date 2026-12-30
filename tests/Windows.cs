@@ -50,20 +50,31 @@ namespace Olympus {
             port=hub.ActivePort;
             // Ten separately bound queues reconnect together, including both
             // an already confirmed duplicate and the failed disk checkpoint.
+            var reconnect=Lan.Decode<Snapshot>(Lan.Encode(sample));
+            reconnect.checks.Single(c=>c.group=="failed").count=179;
+            for(int i=0;i<179;i++)reconnect.rows.Add(new Row{kind="failed",channel="Security",code=4625,
+                time=sample.at,host=sample.host,record=(1000+i).ToString()});
             using(var start=new System.Threading.Barrier(cards.Length)) {
                 var senders=cards.Select(card=>Task.Factory.StartNew(()=>{
                     if(!start.SignalAndWait(TimeSpan.FromSeconds(15)))throw new TimeoutException();
-                    var sent=agent(card).Transfer(sample,token,(a,b,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,b,c));
+                    var sent=agent(card).Transfer(reconnect,token,(a,b,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,b,c));
                     if(!sent.delivered||agent(card).Pending()!=null||agent(card).Last()!=sent.at)
                         throw new InvalidOperationException("Retry failed at "+sent.problem);
                 },token,TaskCreationOptions.LongRunning,TaskScheduler.Default)).ToArray();
                 await Task.WhenAll(senders);
             }
             var actual=await view.CoreWebView2.ExecuteScriptAsync(
-                "!historyProblem && sessions.local.rows.filter(r=>r.host.startsWith('SYNTH-')).length===10 && "+
-                "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===1 && agentStatus(d)==='online')");
+                "!historyProblem && sessions.local.rows.filter(r=>r.host.startsWith('SYNTH-')).length===1800 && "+
+                "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===180 && agentStatus(d)==='online')");
             restored=Encoding.UTF8.GetString(new LocalStore(root).Read("history"));
-            return actual=="true" && seen.Count==10 && cards.All(c=>restored.Contains(c.label)&&!restored.Contains(c.key));
+            if(actual!="true" || seen.Count!=10 || cards.Any(c=>!restored.Contains(c.label)||restored.Contains(c.key)))return false;
+            // Discard volatile rows, then use the normal startup restoration path.
+            await view.CoreWebView2.ExecuteScriptAsync("sessions.local=empty();render();true");
+            TeamRequest("team:init");
+            var replay=await view.CoreWebView2.ExecuteScriptAsync(
+                "sessions.local.hosts.filter(h=>h.host.startsWith('SYNTH-')).length===10 && "+
+                "sessions.local.rows.filter(r=>r.host.startsWith('SYNTH-')).length===1800");
+            return replay=="true";
         }
     }
 }
@@ -103,7 +114,7 @@ class WindowsTest {
             if(ready!="true"){poll.Start();return;}
             try {
                 if(!await app.TestDelivery(TeamTest.Sample(snap),root)) throw new InvalidDataException();
-                Console.WriteLine("Ten independent queues, receiver restart, deduplication and online statuses verified.");
+                Console.WriteLine("Ten independent queues, 1800 records, receiver restart, deduplication, restore and online statuses verified.");
             } catch(Exception ex) {
                 Console.WriteLine("End-to-end delivery failed: "+ex.GetType().Name);
                 code=5;app.Close();return;

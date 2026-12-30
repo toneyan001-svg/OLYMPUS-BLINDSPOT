@@ -3,7 +3,18 @@ const Model = (() => {
   const kinds = new Set(('failed remote networkLogin login process access usb account cleared protection restored threat action connection file start stop service created changed deleted renamed').split(' '));
   const groups = new Set(('login failed account process access usb protection start connection file').split(' '));
   const statuses = new Set(['ok','limited','error','denied','missing']);
-  const limit = 12000;
+  // A full ten-agent reconnect plus one local scan can carry 34,750 rows.
+  // Also budget for the escaped UTF-8 records inside the exported envelope.
+  const limit=35000, byteLimit=20*1024*1024;
+  const encoder=new TextEncoder(), indexed=new WeakMap();
+  function index(row){
+    const known=indexed.get(row);
+    if(known)return known;
+    const key=JSON.stringify(row);
+    const item={row,key,bytes:encoder.encode(JSON.stringify(key)).length+1};
+    if(Object.isFrozen(row))indexed.set(row,item);
+    return item;
+  }
   function assert(ok){ if (!ok) throw new Error('Invalid snapshot'); }
   function string(s,n=384){
     assert(typeof s==='string' && s.length<=n);
@@ -18,7 +29,7 @@ const Model = (() => {
     const r={time:iso(e.time),kind:e.kind,code:e.code};
     for (const k of ['host','channel','record','account','source','dest','detail']) r[k]=string(e[k]);
     assert(r.host.trim() && r.channel.trim());
-    return r;
+    return Object.freeze(r);
   }
   function snapshot(s){
     assert(s && Array.isArray(s.checks) && s.checks.length<=32);
@@ -36,13 +47,24 @@ const Model = (() => {
     const hosts=data.hosts.map(snapshot),rows=data.rows.map(normalize);
     const names=new Set(hosts.map(h=>h.host));
     assert(names.size===hosts.length && rows.every(r=>names.has(r.host)));
-    return {hosts,rows,gap:!!data.gap};
+    const ordered=merge([],rows);
+    return {hosts,rows:ordered.rows,gap:!!data.gap||ordered.gap};
   }
   function merge(old,added){
     const seen=new Map();
-    for(const r of old.concat(added))seen.set(JSON.stringify(r),r);
-    const rows=[...seen.values()].sort((a,b)=>a.time.localeCompare(b.time));
-    return {rows:rows.slice(-limit),gap:rows.length>limit};
+    for(const row of old.concat(added)){
+      const item=index(row);
+      if(!seen.has(item.key))seen.set(item.key,item);
+    }
+    const ordered=[...seen.values()].sort((a,b)=>a.row.time<b.row.time?-1:a.row.time>b.row.time?1:0);
+    const rows=[];
+    let used=0;
+    for(let i=ordered.length-1;i>=0&&rows.length<limit;i--){
+      used+=ordered[i].bytes;
+      if(used>byteLimit)break;
+      rows.push(ordered[i].row);
+    }
+    return {rows:rows.reverse(),gap:rows.length<ordered.length};
   }
   // Rules operate on structured, ordered fields only. Never infer identity from a label.
   function investigate(rows) {
@@ -118,6 +140,6 @@ const Model = (() => {
     })}));
     return {rows,hosts,gap:false};
   }
-  return {limit,normalize,snapshot,parse,merge,investigate,links,demo};
+  return {limit,byteLimit,normalize,snapshot,parse,merge,investigate,links,demo};
 })();
 if(typeof module!=='undefined')module.exports=Model;

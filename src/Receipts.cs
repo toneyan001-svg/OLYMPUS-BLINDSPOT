@@ -49,6 +49,10 @@ namespace Olympus {
             entries.Add(key,new Entry{label=label,reply=reply,accepted=accepted});
             return key;
         }
+        internal bool Waiting(string id) {
+            Entry entry;
+            return entries.TryGetValue(id,out entry)&&!entry.reply.Task.IsCompleted&&!entry.staged;
+        }
         void Finish(string id,bool ok) {
             Entry entry;
             if(!entries.TryGetValue(id,out entry))return;

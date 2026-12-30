@@ -39,3 +39,33 @@ test('retain newest records when capacity is reached',()=>{
   const merged=m.merge([],records);
   assert(merged.gap);assert.equal(merged.rows.length,m.limit);
 });
+
+test('ten full queues plus a local scan survive a checkpoint and duplicate retry',()=>{
+  const queues=Array.from({length:10},(_,i)=>'PC-'+i);
+  const hosts=[...queues,'MAIN'].map(host=>({...sample.hosts[0],host}));
+  const rows=hosts.flatMap(({host})=>Array.from({length:host==='MAIN'?2750:3200},(_,n)=>
+      m.normalize({...sample.rows[48],host,record:String(n)})));
+  const first=m.merge([],rows);
+  assert.equal(first.rows.length,34750);
+  assert.equal(first.gap,false);
+  const restored=m.parse(JSON.parse(JSON.stringify({...session,hosts,rows:first.rows})));
+  const retried=m.merge(restored.rows,rows);
+  assert.equal(retried.rows.length,34750);
+  assert.equal(retried.gap,false);
+  assert.equal(new Set(retried.rows.map(r=>r.host)).size,11);
+});
+test('escaped Unicode rows use a byte budget and evict the oldest with an explicit warning',()=>{
+  const detail='界'.repeat(300)+'"'.repeat(80);
+  const rows=Array.from({length:9000},(_,n)=>m.normalize({...sample.rows[48],record:String(n),
+      detail,account:detail,source:detail,time:new Date(Date.parse(sample.rows[48].time)+n).toISOString()}));
+  const result=m.merge([],rows);
+  assert(result.gap && result.rows.length>0 && result.rows.length<rows.length);
+  assert.equal(result.rows.at(-1).record,'8999');
+  assert.equal(result.rows[0].record,String(rows.length-result.rows.length));
+  assert(Buffer.byteLength(JSON.stringify(JSON.stringify(result.rows)))<=m.byteLimit);
+});
+test('restore orders records and collapses exact retries before replay',()=>{
+  const restored=m.parse({...session,rows:[sample.rows[47],sample.rows[0],sample.rows[0]]});
+  assert.equal(restored.rows.length,2);
+  assert.equal(m.investigate(restored.rows)[0].rule,'sequence');
+});

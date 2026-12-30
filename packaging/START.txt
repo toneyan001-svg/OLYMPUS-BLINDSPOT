@@ -10,7 +10,7 @@ RU
 Удалите копии приглашения. Это секретный ключ. Не публикуйте его.
 Выбранные события отправляются через TLS каждые 30 с, TCP 47731. Только доверенная локальная сеть.
 Сверните агент в трей. После закрытия заново включите приём и нажмите «Запустить» в агенте.
-В «Агентах» можно включить сохранение общей истории на диске до 12 000 записей.
+В «Агентах» можно включить сохранение общей истории на диске до 35 000 записей (лимит 20 МиБ).
 
 Распакуйте архив целиком. Откройте BlindSpot.exe обычным пользователем.
 Проверьте раздел «Слепые зоны». Права на чтение Security могут отсутствовать.
@@ -29,7 +29,7 @@ Create a private .blindspot invitation for each PC. Transfer it securely.
 On the workstation open it in BlindSpotAgent.exe. Verify the fingerprint and delete invitation copies.
 Selected records travel over TLS every 30s on TCP 47731. Trusted LAN only.
 Minimize to tray. Restart the receiver and sending manually after closing.
-Enable disk history in Agents to keep the latest 12,000 records across devices.
+Enable disk history in Agents to keep the latest 35,000 records across devices (20 MiB row budget).
 
 Extract all files together. Run BlindSpot.exe as a standard user.
 See Blind spots for available sources. Security may be unreadable.
