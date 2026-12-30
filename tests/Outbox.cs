@@ -17,12 +17,56 @@ static class OutboxTest {
         });
         return s;
     }
+    static void TestSchema() {
+        var source=Sample(1,1);
+        foreach(var query in Collector.Queries)
+            source.checks.Add(new Check {group=query.Group,channel=query.Channel,count=query.Group=="failed"?1:0});
+        source.checks.Reverse();
+        source.checks.First().status="denied";
+        Check(source.checks.Count==11&&source.checks.Count(c=>c.group=="process")==2,"eleven distinct sources");
+        Check(Lan.Validate(source,"PC-01").rows[0].host=="PC-01","slot rebind, order independent, denied channel");
+        foreach(var mutate in new Action<Snapshot>[] {
+            s=>s.checks[0]=s.checks[1],
+            s=>s.checks[0].channel="Security",
+            s=>s.checks[2].channel="Security",
+            s=>s.checks[0].group="unknown",
+            s=>s.checks[0].status="success",
+            s=>{s.checks[0].count=250;s.checks[0].skipped=1;},
+            s=>s.checks.RemoveAt(0),
+            s=>s.rows[0].channel="FileSystemWatcher",
+            s=>s.rows[0].code=4624,
+            s=>s.rows[0].kind="remote",
+            s=>s.rows[0].detail=null,
+            s=>s.at=DateTime.UtcNow.AddMinutes(10).ToString("o")
+        }) {
+            var invalid=Lan.Decode<Snapshot>(Lan.Encode(source));
+            mutate(invalid);
+            bool refused=false;
+            try {Lan.Validate(invalid,"PC-01");}
+            catch(InvalidDataException){refused=true;}
+            Check(refused,"inconsistent audit rejected");
+        }
+        Console.WriteLine("Audit contract: order-independent checks, duplicate sources, counts, event kinds and future times verified.");
+    }
     static void Main(){ Run(); }
     internal static void Run() {
+        TestSchema();
         var root=Path.Combine(Path.GetTempPath(),"BlindSpotOutbox-"+Guid.NewGuid().ToString("N"));
         var dir=new LocalStore(root);
         var invite=new Invitation{address="192.168.0.10",version=1,label="SYNTH",key=Lan.NewKey(),pin=Lan.NewKey()};
         try {
+            using(dir.Acquire(false))
+            using(dir.Acquire(true)) {
+                foreach(var role in new[]{false,true}) {
+                    bool exclusive=false;
+                    try {using(new LocalStore(root).Acquire(role)){}}
+                    catch(IOException){exclusive=true;}
+                    Check(exclusive,"only one writer per profile and role");
+                }
+            }
+            using(new LocalStore(root).Acquire(false)){}
+            using(new LocalStore(root).Acquire(true)){}
+            Console.WriteLine("Independent console and agent profile locks released and reacquired.");
             var box=new Outbox(dir,invite);
             bool checkpoint=false;
             var result=box.Transfer(Sample(1,5),CancellationToken.None,(receiver,rows,token)=>{

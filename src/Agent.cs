@@ -33,7 +33,15 @@ namespace Olympus {
                 if(!first){MessageBox.Show("BLINDSPOT Agent is running. / Агент уже запущен.");return;}
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new Agent());
+                FileStream lease;
+                try {lease=LocalStore.Profile().Acquire(true);}
+                catch(Exception) {
+                    MessageBox.Show("Agent already running or local storage unavailable.\r\n"+
+                        "Агент запущен или нет доступа к локальному хранилищу.\r\n"+
+                        "Գործակալն արդեն աշխատում է կամ տեղային պահոցն անհասանելի է։","BLINDSPOT Agent");
+                    return;
+                }
+                using(lease)Application.Run(new Agent());
             }
         }
         string T(string ru,string en,string hy) {

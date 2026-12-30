@@ -33,9 +33,17 @@ namespace Olympus {
         static void Main() {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Desktop());
+            var profile=LocalStore.Profile();
+            FileStream lease;
+            try {lease=profile.Acquire(false);}
+            catch(Exception) {
+                MessageBox.Show("BLINDSPOT is already running or local storage is unavailable.\r\n"+
+                    "BLINDSPOT уже запущен или нет доступа к локальному хранилищу.\r\n"+
+                    "BLINDSPOT-ն արդեն աշխատում է կամ տեղային պահոցն անհասանելի է։",Title);
+                return;
+            }
+            using(lease)Application.Run(new Desktop(profile));
         }
-        internal Desktop():this(LocalStore.Profile()) {}
         internal Desktop(LocalStore profile) {
             privateStore=profile;
             Text=Title; ClientSize=new Size(1350,840); MinimumSize=new Size(900,630);

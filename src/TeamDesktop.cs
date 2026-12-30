@@ -115,8 +115,9 @@ namespace Olympus {
             Hub active=null;
             active=new Hub(privateStore,(snapshot,reply)=>{
                 if(closing){ reply.TrySetResult(false);return; }
+                var enrolled=active.StillEnrolled(snapshot.host);
                 BeginInvoke(new Action(()=>{
-                    if(closing||hub!=active||!hub.Labels.Contains(snapshot.host)){
+                    if(closing||hub!=active||!enrolled()){
                         reply.TrySetResult(false);return;
                     }
                     var label=snapshot.host;

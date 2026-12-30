@@ -12,6 +12,14 @@ namespace Olympus {
             return new LocalStore(Path.Combine(Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData),"OlympusBlindSpot","Private"));
         }
+        // The same Windows account may have more than one interactive session.
+        // One writer per profile and role prevents two consoles replacing each
+        // other's snapshots. A stale, empty lock file is harmless after a crash.
+        internal FileStream Acquire(bool agent) {
+            Directory.CreateDirectory(root);
+            return new FileStream(Path.Combine(root,agent?"sender.lock":"receiver.lock"),
+                FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        }
         internal byte[] Read(string name) {
             string file=Path.Combine(root,name);
             // Only a missing path means the profile has no saved state. Access

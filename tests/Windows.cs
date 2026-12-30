@@ -84,6 +84,9 @@ class WindowsTest {
     static int Main(){
         var snap=Collector.Scan(1);
         if(snap.checks.Count!=11) return 1;
+        // Check wire compatibility with the disposable runner's collector.
+        // No Windows records leave this process or appear in CI output.
+        Lan.Validate(Lan.Decode<Snapshot>(Lan.Encode(snap)),"RUNNER");
         OutboxTest.Run();
         ReceiptsTest.Run();
         TeamTest.Run(snap);

@@ -102,6 +102,25 @@ static class TeamTest {
                 Check(arrivals.Count(s=>s.host==cards[1].label && s.rows.Count==2)==1);
             }
             Console.WriteLine("Saved identity and revocation verified after restart.");
+            var staged=new TaskCompletionSource<TaskCompletionSource<bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using(var hub=new Hub(dir,(snapshot,reply)=>staged.TrySetResult(reply))){
+                hub.Start(loop,0);
+                var malformed=Lan.Decode<Snapshot>(Lan.Encode(sample));
+                malformed.checks[0]=malformed.checks[1];
+                ExpectStage(DeliveryStage.Confirmation,()=>Lan.UploadTo(loop,hub.ActivePort,cards[3],malformed,token));
+                Check(!staged.Task.IsCompleted);
+                var enrolled=hub.StillEnrolled(cards[2].label);
+                var flight=Task.Factory.StartNew(()=>ExpectStage(DeliveryStage.Confirmation,
+                    ()=>Lan.UploadTo(loop,hub.ActivePort,cards[2],sample,token)),token,
+                    TaskCreationOptions.LongRunning,TaskScheduler.Default);
+                Check(staged.Task.Wait(TimeSpan.FromSeconds(10))&&enrolled());
+                hub.Revoke(cards[2].label);
+                var replacement=hub.Invite(cards[2].label,"192.168.0.10");
+                Check(!enrolled()&&hub.StillEnrolled(replacement.label)());
+                Check(staged.Task.Result.TrySetResult(true));
+                Check(flight.Wait(TimeSpan.FromSeconds(8)));
+            }
+            Console.WriteLine("Invalid coverage and late receipt after same-label re-enrollment rejected.");
         } finally {
             if(Directory.Exists(root))Directory.Delete(root,true);
         }

@@ -101,10 +101,6 @@ namespace Olympus {
             if(!Hex(key)) throw new InvalidDataException();
             return KeyHash(key);
         }
-        static readonly HashSet<string> Types=new HashSet<string>(
-            "failed remote networkLogin login process access usb account cleared protection restored threat action connection file start stop service changed created deleted renamed".Split(' '));
-        static readonly HashSet<string> Sources=new HashSet<string>(
-            "login failed account process access usb protection start connection file".Split(' '));
         static bool ValidTime(string text, DateTime now) {
             DateTime time;
             return text!=null && DateTime.TryParseExact(text,new[]{"yyyy-MM-ddTHH:mm:ss.fff'Z'","yyyy-MM-ddTHH:mm:ss.fffffff'Z'"},
@@ -115,17 +111,17 @@ namespace Olympus {
         internal static Snapshot Validate(Snapshot s,string label) {
             var now=DateTime.UtcNow;
             if(!Label(label)||s==null||!ValidTime(s.at,now)||s.rows==null||s.rows.Count>3262||
-                s.checks==null||s.checks.Count!=11)throw new InvalidDataException();
+                s.checks==null||s.checks.Count!=Collector.Queries.Length)throw new InvalidDataException();
             s.host=label;
+            var required=new HashSet<Collector.Query>(Collector.Queries);
             foreach(var c in s.checks) {
-                if(c==null||!Sources.Contains(c.group)||String.IsNullOrWhiteSpace(c.channel)||c.channel.Length>100||
+                if(c==null||!required.Remove(Collector.Queries.FirstOrDefault(q=>q.Group==c.group&&q.Channel==c.channel))||
                     !new[]{"ok","limited","missing","denied","error"}.Contains(c.status)||
-                    c.count<0||c.count>250||c.skipped<0||c.skipped>250||
+                    c.count<0||c.skipped<0||c.count>Collector.Cap||c.skipped>Collector.Cap-c.count||
                     (c.oldest!=""&&!ValidTime(c.oldest,now))) throw new InvalidDataException();
             }
             foreach(var r in s.rows) {
-                if(r==null||!Types.Contains(r.kind)||!ValidTime(r.time,now)||r.code<0||r.code>65535||
-                    String.IsNullOrWhiteSpace(r.channel)||
+                if(r==null||!Collector.Queries.Any(q=>q.Accepts(r))||!ValidTime(r.time,now)||
                     new[]{r.channel,r.account,r.source,r.dest,r.record,r.detail}.Any(v=>v==null||v.Length>384))
                     throw new InvalidDataException();
                 r.host=label;
@@ -177,7 +173,8 @@ namespace Olympus {
         readonly object gate=new object();
         readonly List<Membership> members;
         readonly SemaphoreSlim slots=new SemaphoreSlim(12,12);
-        readonly Dictionary<string,DateTime> accepted=new Dictionary<string,DateTime>();
+        readonly Dictionary<string,long> accepted=new Dictionary<string,long>();
+        readonly System.Diagnostics.Stopwatch elapsed=System.Diagnostics.Stopwatch.StartNew();
         readonly CancellationTokenSource stopped=new CancellationTokenSource();
         readonly X509Certificate2 identity;
         readonly Action<Snapshot,TaskCompletionSource<bool>> receive;
@@ -185,6 +182,14 @@ namespace Olympus {
         internal string Pin {get {return Lan.Digest(identity.RawData);} }
         internal int ActivePort {get {return ((IPEndPoint)listener.LocalEndpoint).Port;}}
         internal string[] Labels {get{lock(gate)return members.Select(m=>m.label).ToArray();}}
+        // Capture a reference under the membership lock. Reusing a label after
+        // revocation must not make an old callback valid for the new enrollment.
+        internal Func<bool> StillEnrolled(string label) {
+            lock(gate) {
+                var owner=members.Single(m=>m.label==label);
+                return ()=>{lock(gate)return members.Contains(owner);};
+            }
+        }
         internal Hub(LocalStore store,Action<Snapshot,TaskCompletionSource<bool>> receive) {
             this.store=store; this.receive=receive;
             var existing=store.Read("members");
@@ -223,6 +228,7 @@ namespace Olympus {
                 members.Remove(old);
                 try {store.Write("members",Lan.Encode(members));}
                 catch {members.Add(old);throw;}
+                accepted.Remove(old.hash);
             }
         }
         internal void Start(IPAddress ip,int port) {
@@ -265,9 +271,9 @@ namespace Olympus {
                         lock(gate) {
                             member=members.FirstOrDefault(m=>m.hash==hash);
                             if(member==null)return;
-                            DateTime last;
-                            if(accepted.TryGetValue(hash,out last)&&(DateTime.UtcNow-last).TotalSeconds<10)return;
-                            accepted[hash]=DateTime.UtcNow;
+                            long last,now=elapsed.ElapsedMilliseconds;
+                            if(accepted.TryGetValue(hash,out last)&&now-last<10000)return;
+                            accepted[hash]=now;
                         }
                         tls.WriteByte(1);
                         var snap=Lan.Validate(Lan.Decode<Snapshot>(Lan.Frame(tls)),member.label);

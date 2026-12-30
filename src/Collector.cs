@@ -21,7 +21,48 @@ namespace Olympus {
     public static class Collector {
         const string Sysmon="Microsoft-Windows-Sysmon/Operational";
         const string Defender="Microsoft-Windows-Windows Defender/Operational";
-        const int Cap=250;
+        internal const int Cap=250;
+
+        // The collector and receiver share the same source catalogue. In
+        // particular, Security and Sysmon have separate process queries.
+        internal sealed class Query {
+            internal readonly string Group,Channel,Condition;
+            readonly Dictionary<int,string[]> kinds;
+            internal Query(string group,string channel,Dictionary<int,string[]> events,string condition=null) {
+                Group=group;Channel=channel;kinds=events;
+                Condition=condition??String.Join(" or ",events.Keys.Select(n=>
+                    "EventID="+n.ToString(CultureInfo.InvariantCulture)));
+            }
+            internal bool Accepts(Row row) {
+                string[] names;
+                return Channel==row.channel&&kinds.TryGetValue(row.code,out names)&&
+                    Array.IndexOf(names,row.kind)>=0;
+            }
+        }
+        static Query One(string group,string channel,int id,params string[] kinds) {
+            return new Query(group,channel,new Dictionary<int,string[]>{{id,kinds}});
+        }
+        internal static readonly Query[] Queries={
+            One("login","Security",4624,"login","remote","networkLogin"),
+            One("failed","Security",4625,"failed"),
+            new Query("account","Security",new Dictionary<int,string[]> {
+                {4720,new[]{"account"}},{4722,new[]{"account"}},{4726,new[]{"account"}},
+                {4728,new[]{"account"}},{4732,new[]{"account"}},{4756,new[]{"account"}},{1102,new[]{"cleared"}}
+            }),
+            One("process","Security",4688,"process"),
+            One("access","Security",4663,"access"),
+            One("usb","Security",6416,"usb"),
+            new Query("protection",Defender,new Dictionary<int,string[]> {
+                {5000,new[]{"restored"}},{5001,new[]{"protection"}},
+                {1116,new[]{"threat"}},{1117,new[]{"action"}}
+            }),
+            new Query("start","System",new Dictionary<int,string[]> {
+                {6005,new[]{"start"}},{6006,new[]{"stop"}},{7045,new[]{"service"}}
+            },"(Provider[@Name='EventLog'] and (EventID=6005 or EventID=6006)) or (Provider[@Name='Service Control Manager'] and EventID=7045)"),
+            One("process",Sysmon,1,"process"),
+            One("connection",Sysmon,3,"connection"),
+            One("file",Sysmon,11,"file")
+        };
 
         static string Oldest(string channel) {
             try {
@@ -66,17 +107,8 @@ namespace Olympus {
         public static Snapshot Scan(int days) {
             var s=new Snapshot();
             var dates=new Dictionary<string,string>();
-            Read(s,dates,days,"login","Security","EventID=4624");
-            Read(s,dates,days,"failed","Security","EventID=4625");
-            Read(s,dates,days,"account","Security","EventID=4720 or EventID=4722 or EventID=4726 or EventID=4728 or EventID=4732 or EventID=4756 or EventID=1102");
-            Read(s,dates,days,"process","Security","EventID=4688");
-            Read(s,dates,days,"access","Security","EventID=4663");
-            Read(s,dates,days,"usb","Security","EventID=6416");
-            Read(s,dates,days,"protection",Defender,"EventID=5000 or EventID=5001 or EventID=1116 or EventID=1117");
-            Read(s,dates,days,"start","System","(Provider[@Name='EventLog'] and (EventID=6005 or EventID=6006)) or (Provider[@Name='Service Control Manager'] and EventID=7045)");
-            Read(s,dates,days,"process",Sysmon,"EventID=1");
-            Read(s,dates,days,"connection",Sysmon,"EventID=3");
-            Read(s,dates,days,"file",Sysmon,"EventID=11");
+            foreach(var query in Queries)
+                Read(s,dates,days,query.Group,query.Channel,query.Condition);
             s.at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture);
             return s;
         }
