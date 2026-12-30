@@ -32,6 +32,14 @@ namespace Olympus {
         public string label,hash;
     }
 
+    // Tell the user which step stopped without surfacing payloads, credentials,
+    // peer messages or local file paths from an exception.
+    internal enum DeliveryStage { Unknown, Connect, Trust, Admission, Confirmation }
+    internal sealed class DeliveryException:IOException {
+        internal readonly DeliveryStage Stage;
+        internal DeliveryException(DeliveryStage stage):base("Delivery interrupted") { Stage=stage; }
+    }
+
     internal static class Lan {
         internal const int Port=47731;
         internal const int Max=6*1024*1024;
@@ -132,25 +140,34 @@ namespace Olympus {
             token.ThrowIfCancellationRequested();
             byte[] data=Encode(s);
             if(data.Length>Max)throw new InvalidDataException();
-            using(var tcp=new TcpClient(AddressFamily.InterNetwork))
-            using(token.Register(tcp.Close))
-            using(var timeout=new Timer(_=>tcp.Close(),null,18000,Timeout.Infinite)) {
-                tcp.Connect(ip,port);
-                using(var tls=new SslStream(tcp.GetStream(),false,(sender,cert,chain,errors)=>{
-                    if(cert==null||Digest(cert.GetRawCertData())!=invite.pin)return false;
-                    using(var remote=new X509Certificate2(cert)) {
-                        return remote.NotBefore.ToUniversalTime()<=DateTime.UtcNow &&
-                            remote.NotAfter.ToUniversalTime()>DateTime.UtcNow;
+            var stage=DeliveryStage.Connect;
+            try {
+                using(var tcp=new TcpClient(AddressFamily.InterNetwork))
+                using(token.Register(tcp.Close))
+                using(var timeout=new Timer(_=>tcp.Close(),null,18000,Timeout.Infinite)) {
+                    tcp.Connect(ip,port);
+                    stage=DeliveryStage.Trust;
+                    using(var tls=new SslStream(tcp.GetStream(),false,(sender,cert,chain,errors)=>{
+                        if(cert==null||Digest(cert.GetRawCertData())!=invite.pin)return false;
+                        using(var remote=new X509Certificate2(cert)) {
+                            return remote.NotBefore.ToUniversalTime()<=DateTime.UtcNow &&
+                                remote.NotAfter.ToUniversalTime()>DateTime.UtcNow;
+                        }
+                    })) {
+                        tls.AuthenticateAsClient("olympus.local",null,SslProtocols.Tls12,false);
+                        token.ThrowIfCancellationRequested();
+                        stage=DeliveryStage.Admission;
+                        tls.Write(Encoding.ASCII.GetBytes(invite.key),0,64);
+                        if(tls.ReadByte()!=1) throw new UnauthorizedAccessException();
+                        stage=DeliveryStage.Confirmation;
+                        tls.Write(BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length)),0,4);
+                        tls.Write(data,0,data.Length);
+                        if(tls.ReadByte()!=2)throw new InvalidDataException();
                     }
-                })) {
-                    tls.AuthenticateAsClient("olympus.local",null,SslProtocols.Tls12,false);
-                    token.ThrowIfCancellationRequested();
-                    tls.Write(Encoding.ASCII.GetBytes(invite.key),0,64);
-                    if(tls.ReadByte()!=1) throw new UnauthorizedAccessException();
-                    tls.Write(BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length)),0,4);
-                    tls.Write(data,0,data.Length);
-                    if(tls.ReadByte()!=2)throw new InvalidDataException();
                 }
+            } catch(Exception) {
+                token.ThrowIfCancellationRequested();
+                throw new DeliveryException(stage);
             }
         }
     }

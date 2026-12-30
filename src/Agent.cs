@@ -1,6 +1,5 @@
 using System;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -23,7 +22,8 @@ namespace Olympus {
         readonly Color muted=Color.FromArgb(174,193,215);
         Invitation current;
         CancellationTokenSource running;
-        bool busy,closing,closeRequested,gap;
+        bool busy,closing,closeRequested,gap,hasQueue,recovery;
+        DeliveryStage problem;
         string status="idle",last="";
         int count,queued;
         [STAThread]
@@ -72,7 +72,10 @@ namespace Olympus {
                     "Ջնջե՞լ բանալին և բոլոր չուղարկված գրառումները։"),
                     Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Stop();
-                try {store.Delete("queue");store.Delete("agent");current=null;last="";status="idle";gap=false;queued=0;}
+                try {
+                    store.Delete("queue");store.Delete("agent-last");store.Delete("agent");
+                    current=null;last="";status="idle";gap=hasQueue=recovery=false;queued=0;
+                }
                 catch {status="failed";}DrawState();
             };
             tray.Icon=Icon;tray.Text="BLINDSPOT Agent";tray.Click+=(s,e)=>{
@@ -94,16 +97,43 @@ namespace Olympus {
                         var card=Lan.Decode<Invitation>(saved);card.Validate();
                         current=card;
                         ReadQueue();
+                        last=new Outbox(store,current).Last();
+                    } else if(store.Read("queue")!=null) {
+                        recovery=true;status="failed";
                     }
-                } catch {status="failed";}
+                } catch {recovery=true;status="failed";}
                 DrawState();
             };
             DrawState();
         }
         void ReadQueue() {
             var pending=new Outbox(store,current).Pending();
-            queued=pending==null?0:pending.rows.Count;
+            hasQueue=pending!=null;
+            queued=hasQueue?pending.rows.Count:0;
             gap=pending!=null&&pending.gap;
+        }
+        string RetryHint() {
+            switch(problem) {
+                case DeliveryStage.Connect:
+                    return T("Проверьте IP главного ПК, включён ли приём и доступен ли TCP 47731.",
+                        "Check the main PC address, receiver and TCP port 47731.",
+                        "Ստուգեք գլխավոր սարքի IP-ն, ընդունումը և TCP 47731 պորտը։");
+                case DeliveryStage.Trust:
+                    return T("Не удалось установить TLS. Проверьте часы и сверьте отпечаток с главным ПК.",
+                        "TLS failed. Check the clocks and compare the fingerprint with the main PC.",
+                        "TLS-ի սխալ։ Ստուգեք ժամացույցներն ու գլխավոր սարքի մատնահետքը։");
+                case DeliveryStage.Admission:
+                    return T("Приём не разрешён. Подождите следующей попытки и проверьте, не отозван ли ключ.",
+                        "Admission failed. Wait for the next attempt and check whether the key was revoked.",
+                        "Մուտքը մերժվել է։ Սպասեք հաջորդ փորձին և ստուգեք բանալին։");
+                case DeliveryStage.Confirmation:
+                    return T("Доставка не подтверждена. Проверьте связь и историю на главном ПК.",
+                        "No delivery receipt. Check connectivity and history on the main PC.",
+                        "Հաստատում չկա։ Ստուգեք կապը և գլխավոր սարքի պատմությունը։");
+                default:
+                    return T("Проверьте связь с главным ПК.","Check the connection to the main PC.",
+                        "Ստուգեք կապը գլխավոր սարքի հետ։");
+            }
         }
         void DrawState() {
             if(closing)return;
@@ -115,19 +145,24 @@ namespace Olympus {
                 status=="sent"?T("Получено главным ПК","Received by main PC","Ստացվել է գլխավոր համակարգչում")+"   ·   "+count:
                 status=="retry"?T("Нет подтверждения. Повтор через 30 с.","No acknowledgement. Retrying in 30s.","Հաստատում չկա։ Կրկին 30 վրկ-ից։"):
                 T("Ошибка чтения или сохранения. Проверьте доступ.","Could not read or save. Check access.","Կարդալու կամ պահպանելու սխալ։");
-            if(queued>0)line+="  ·  "+T("В очереди","Queued","Հերթում")+" "+queued;
+            if(hasQueue)line+="  ·  "+T("В очереди","Queued","Հերթում")+" "+queued;
             if(gap)line+="  ·  "+T("Есть пропуски","Gaps","Բացեր");
             state.Text=line+(last==""?"":"\r\n"+T("Последняя доставка","Last delivered","Վերջին փոխանցումը")+"   "+last+" UTC");
             state.ForeColor=gap||status=="retry"||status=="failed"?Color.Orange:mint;
             pair.Text=T("Открыть приглашение","Open invitation","Բացել հրավերը");
-            pair.Enabled=current==null&&!busy;
+            pair.Enabled=current==null&&!busy&&!recovery;
             toggle.Text=active?T("Остановить","Stop","Կանգնեցնել"):T("Запустить","Start","Սկսել");
             toggle.Enabled=current!=null&&(active||!busy);
             forget.Text=T("Отвязать","Unpair","Անջատել");
-            forget.Enabled=current!=null&&!busy;
+            forget.Enabled=(current!=null||recovery)&&!busy;
             hint.Text=T("Каждые 30 с отправляются выбранные события Windows, включая имена, адреса и пути. Сверните окно для работы в трее. Закрытие прекращает передачу.",
                 "Selected Windows records, including names, addresses and paths, are sent every 30s. Minimize to tray. Closing stops transfers.",
                 "Ամեն 30 վրկ ուղարկվում են Windows-ի ընտրված դեպքերը, անունները, հասցեները և ուղիները։ Փոքրացրեք պատուհանը։ Փակելը դադարեցնում է փոխանցումը։");
+            if(status=="retry")hint.Text=RetryHint();
+            if(recovery&&status=="failed")hint.Text=T(
+                "Локальные данные не открылись. Сохраните копию перед сбросом. Отвязка удалит ключ и очередь.",
+                "Cannot open local data. Back up before resetting. Unpair erases the key and queue.",
+                "Տվյալները չբացվեցին։ Մինչև անջատելը պատճենեք տվյալները։ Բանալին և հերթը կջնջվեն։");
             tray.Text="BLINDSPOT Agent · "+status;
         }
         void Connect() {
@@ -168,8 +203,9 @@ namespace Olympus {
             try {
                 var result=await Task.Run(()=>new Outbox(store,invite).Transfer(Collector.Scan(1),token,Lan.Upload));
                 count=result.count;gap=result.gap;
-                queued=result.delivered?0:result.count;
-                if(result.delivered)last=DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);
+                hasQueue=!result.delivered;queued=hasQueue?result.count:0;
+                problem=result.problem;
+                if(result.delivered){last=result.at;recovery=false;}
                 if(!token.IsCancellationRequested)status=result.delivered?"sent":"retry";
             } catch(Exception) {
                 if(!token.IsCancellationRequested)status="failed";

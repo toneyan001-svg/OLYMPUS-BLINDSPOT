@@ -16,6 +16,11 @@ static class TeamTest {
         catch(Exception) { return; }
         throw new Exception("Unexpected success");
     }
+    static void ExpectStage(DeliveryStage stage,Action upload) {
+        try {upload();}
+        catch(DeliveryException error) {Check(error.Stage==stage);return;}
+        throw new Exception("Expected delivery to stop at "+stage);
+    }
     internal static Snapshot Sample(Snapshot example) {
         var sample=new Snapshot{host="spoof",at=DateTime.UtcNow.ToString("o")};
         foreach(var c in example.checks)
@@ -37,6 +42,10 @@ static class TeamTest {
             raw[raw.Length-1]^=1;File.WriteAllBytes(Path.Combine(root,"history"),raw);
             Reject(()=>dir.Read("history"));
             dir.Delete("history");Check(dir.Read("history")==null);
+            // A directory in place of the state file is not a fresh profile.
+            Directory.CreateDirectory(Path.Combine(root,"history"));
+            Reject(()=>dir.Read("history"));Reject(()=>dir.Delete("history"));
+            Directory.Delete(Path.Combine(root,"history"));
             Console.WriteLine("DPAPI restore, replace, corruption and removal passed.");
             var arrivals=new ConcurrentBag<Snapshot>();
             Invitation[] cards;
@@ -50,9 +59,9 @@ static class TeamTest {
                 Reject(()=>hub.Invite("bad","203.0.113.8"));
                 var bad=Lan.Decode<Invitation>(Lan.Encode(cards[0]));
                 bad.pin=Lan.NewKey();
-                Reject(()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
+                ExpectStage(DeliveryStage.Trust,()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
                 bad.pin=hub.Pin;bad.key=Lan.NewKey();
-                Reject(()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
+                ExpectStage(DeliveryStage.Admission,()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
                 Check(arrivals.Count==0);
                 Console.WriteLine("Unauthorized token and wrong receiver pin rejected.");
                 using(var start=new Barrier(cards.Length)) {
@@ -77,17 +86,19 @@ static class TeamTest {
                 hub.Start(loop,0);
                 var refused=pending.Transfer(sample,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));
                 Check(declined==1&&!refused.delivered&&pending.Pending().rows.Count==1);
+                Check(refused.problem==DeliveryStage.Confirmation&&pending.Last()=="");
             }
             Console.WriteLine("Receiver refusal preserves the retry queue.");
             using(var hub=new Hub(dir,(snapshot,reply)=>{arrivals.Add(snapshot);reply.SetResult(true);})){
                 hub.Start(loop,0);
                 Check(hub.Pin==cards[1].pin && hub.Labels.Length==9);
-                Reject(()=>Lan.UploadTo(loop,hub.ActivePort,cards[0],sample,token));
+                ExpectStage(DeliveryStage.Admission,()=>Lan.UploadTo(loop,hub.ActivePort,cards[0],sample,token));
                 var delta=new Snapshot {at=sample.at,host="spoof",checks=sample.checks};
                 delta.rows.Add(new Row {kind="failed",channel="Security",time=delta.at,host="spoof",record="13",code=4625});
                 var resumed=new Outbox(new LocalStore(root),cards[1]);
                 var sent=resumed.Transfer(delta,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));
                 Check(sent.delivered && resumed.Pending()==null && arrivals.Count==11);
+                Check(sent.at==new Outbox(new LocalStore(root),cards[1]).Last());
                 Check(arrivals.Count(s=>s.host==cards[1].label && s.rows.Count==2)==1);
             }
             Console.WriteLine("Saved identity and revocation verified after restart.");

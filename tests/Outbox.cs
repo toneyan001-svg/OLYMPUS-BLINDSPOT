@@ -52,6 +52,12 @@ static class OutboxTest {
             Check(!result.delivered&&fresh.Pending().rows.Count==10,"lost receipt");
             result=fresh.Transfer(overlap,CancellationToken.None,(a,b,c)=>Check(b.rows.Count==10,"duplicate retry"));
             Check(result.delivered&&fresh.Pending()==null,"clear only on receipt");
+            Check(result.at.Length==19&&new Outbox(new LocalStore(root),invite).Last()==result.at,"last receipt survives restart");
+            Check(new Outbox(dir,other).Last()=="","another pairing has no prior receipt");
+            var at=result.at;
+            result=fresh.Transfer(Sample(0,0),CancellationToken.None,(a,b,c)=>{throw new DeliveryException(DeliveryStage.Connect);});
+            Check(result.problem==DeliveryStage.Connect&&!result.delivered&&fresh.Last()==at&&
+                fresh.Pending()!=null&&fresh.Pending().rows.Count==0,"zero-event audit remains pending and does not advance last success");
             var capped=Outbox.Combine(Sample(2500,1000),Sample(0,2600));
             Check(capped.gap&&capped.rows.Count==3200&&capped.rows.First().record=="3499"&&
                  capped.rows.Last().record=="300","keep newest rows with a gap warning");

@@ -14,9 +14,17 @@ namespace Olympus {
         }
         internal byte[] Read(string name) {
             string file=Path.Combine(root,name);
-            if(!File.Exists(file)) return null;
-            if(new FileInfo(file).Length>72*1024*1024) throw new InvalidDataException();
-            return ProtectedData.Unprotect(File.ReadAllBytes(file),Encoding.UTF8.GetBytes(name),DataProtectionScope.CurrentUser);
+            // Only a missing path means the profile has no saved state. Access
+            // errors must surface instead of silently looking like a new profile.
+            try {
+                using(var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                    if(input.Length>72*1024*1024)throw new InvalidDataException();
+                    using(var reader=new BinaryReader(input))
+                        return ProtectedData.Unprotect(reader.ReadBytes((int)input.Length),
+                            Encoding.UTF8.GetBytes(name),DataProtectionScope.CurrentUser);
+                }
+            } catch(FileNotFoundException) {return null;}
+              catch(DirectoryNotFoundException) {return null;}
         }
         internal void Write(string name,byte[] bytes) {
             if(bytes.Length>68*1024*1024)throw new InvalidDataException();
@@ -33,7 +41,7 @@ namespace Olympus {
         }
         internal void Delete(string name) {
             string file=Path.Combine(root,name);
-            if(File.Exists(file)) File.Delete(file);
+            try {File.Delete(file);} catch(DirectoryNotFoundException) {}
         }
     }
 }

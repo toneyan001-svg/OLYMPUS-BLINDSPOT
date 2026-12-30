@@ -12,7 +12,13 @@ namespace Olympus {
         public Snapshot snapshot;
     }
 
+    public sealed class LastDelivery {
+        public string keyHash,at;
+    }
+
     internal sealed class DeliveryResult {
+        internal DeliveryStage problem;
+        internal string at;
         internal bool delivered;
         internal int count;
         internal bool gap;
@@ -27,6 +33,13 @@ namespace Olympus {
             this.store=store;
             this.pairing=pairing;
             pairing.Validate();
+        }
+
+        internal string Last() {
+            var bytes=store.Read("agent-last");
+            if(bytes==null)return "";
+            var last=Lan.Decode<LastDelivery>(bytes);
+            return last!=null&&last.keyHash==Lan.KeyHash(pairing.key)?last.at:"";
         }
 
         internal Snapshot Pending() {
@@ -79,7 +92,10 @@ namespace Olympus {
             try {
                 send(pairing,batch,token);
             } catch(OperationCanceledException) { throw; }
+            catch(DeliveryException e) {result.problem=e.Stage;return result;}
             catch(Exception) { return result; }
+            result.at=DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+            store.Write("agent-last",Lan.Encode(new LastDelivery{at=result.at,keyHash=state.keyHash}));
             // An interrupted delete may cause a harmless duplicate on retry.
             store.Delete("queue");
             result.delivered=true;
