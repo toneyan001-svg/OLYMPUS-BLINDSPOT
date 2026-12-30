@@ -195,3 +195,9 @@ Object.assign(messages,{
    'Խնդրեք ադմինիստրատորին ստուգել մատյանների հասանելիությունը և պահպանման ժամկետները։ Պահպանեք սկզբնական գրառումները։'],
  insufficient:['Для вывода недостаточно событий. Проверьте доступ к журналам.','Insufficient events to assess. Check log access.','Գնահատման համար բավարար դեպքեր չկան։ Ստուգեք մատյանների հասանելիությունը։'],
 });
+Object.assign(messages,{
+ addressMissing:['IP приёмника недоступен','Receiver IP unavailable','Ընդունիչի IP-ն անհասանելի է'],
+ rebindHelp:['Выбранного адреса нет на этом ПК. Проверьте сеть, остановите приём и выберите действующий IP. Если адрес изменился, обновите его на каждом агенте и сверьте отпечаток.',
+   'The selected address is no longer on this PC. Check the network, stop receiving and select a current IP. If it changed, update each agent and verify the fingerprint.',
+   'Ընտրված հասցեն այլևս այս սարքինը չէ։ Ստուգեք ցանցը, դադարեցրեք ընդունումը և ընտրեք գործող IP։ Եթե այն փոխվել է, թարմացրեք գործակալների հասցեն և ստուգեք մատնահետքը։'],
+});

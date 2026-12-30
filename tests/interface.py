@@ -145,8 +145,19 @@ with sync_playwright() as p:
                     rows:[Model.demo().rows[0]]}}})""")
     assert page.evaluate('window.request')=='reject:bad'
     assert el('#stats strong').all_inner_texts()[:2]==['2','52']
-    el('nav [data-action=agents]').click()
+    assert el('#health').is_visible() and '1 / 3' in el('#health').inner_text()
+    assert 'bad' in el('#health').get_attribute('class')
+    el('#health').click()
     assert el('button[data-peer]').count()==3
+    el('#team-label').fill('DRAFT-01')
+    page.evaluate("receive({data:{...teamState,ips:['10.11.12.13']}})")
+    assert el('#health').inner_text()==page.evaluate("t('addressMissing')")
+    assert el('[data-action=invite]').count()==0
+    assert el('[data-action=stopReceiver]').count()==1
+    assert page.evaluate("document.querySelector('#content').textContent.includes(t('rebindHelp'))")
+    page.evaluate("receive({data:teamState})")
+    assert el('#team-label').input_value()=='DRAFT-01'
+    assert el('[data-action=invite]').count()==1
     assert page.evaluate("team.devices.map(agentStatus)")==['online','waiting','stale']
     assert el('.agent-summary b').all_inner_texts()==['1','1','1']
     assert el('.agent-list .amber').count()==5

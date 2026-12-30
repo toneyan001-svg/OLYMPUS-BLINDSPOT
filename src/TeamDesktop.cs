@@ -26,6 +26,8 @@ namespace Olympus {
         readonly Dictionary<string,AuditStats> stats=new Dictionary<string,AuditStats>();
         readonly LocalStore privateStore;
         readonly Dictionary<string,string> seen=new Dictionary<string,string>();
+        readonly Timer addressTimer=new Timer{Interval=15000};
+        string[] previousIPs=new string[0];
         readonly Timer batchTimer=new Timer{Interval=100};
         readonly Dictionary<string,string> batch=new Dictionary<string,string>();
         int chars;
@@ -44,6 +46,11 @@ namespace Olympus {
             tray.Icon=Icon;
             tray.Text="BLINDSPOT";
             tray.Click+=(s,e)=>{Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;};
+            addressTimer.Tick+=(s,e)=>{
+                if(hub==null||closing)return;
+                var current=LocalAddresses();
+                if(!previousIPs.SequenceEqual(current))TeamState(current);
+            };
             batchTimer.Tick+=(s,e)=>DispatchBatch();
             commitTimer.Tick+=(s,e)=>CommitHistory();
         }
@@ -54,6 +61,7 @@ namespace Olympus {
             CommitHistory();
             commitTimer.Dispose();
             batchTimer.Dispose();
+            addressTimer.Dispose();
         }
         void ScheduleCommit(bool network) {
             if(!receipts.Enabled||receipts.Blocked)return;
@@ -92,15 +100,21 @@ namespace Olympus {
             if(!batchTimer.Enabled)batchTimer.Start();
         }
         void Disconnect() {
+            addressTimer.Stop();
             batchTimer.Stop();batch.Clear();chars=0;
             receipts.Cancel(null);
             var old=hub;
             hub=null;address="";
             if(old!=null)old.Dispose();
         }
-        void TeamState() {
+        static string[] LocalAddresses() {
+            try {return Lan.Addresses().OrderBy(ip=>ip,StringComparer.Ordinal).ToArray();}
+            catch(System.Net.NetworkInformation.NetworkInformationException) {return new string[0];}
+        }
+        void TeamState(string[] addresses=null) {
             stateDirty=false;
-            Send(new{type="team",address,ips=Lan.Addresses(),keep=receipts.Enabled,blocked=receipts.Blocked,
+            previousIPs=addresses??LocalAddresses();
+            Send(new{type="team",address,ips=previousIPs,keep=receipts.Enabled,blocked=receipts.Blocked,
                 pin=hub==null?"":hub.Pin,
                 devices=hub==null?new object[0]:hub.Labels.Select(label=>(object)new {
                     label,last=seen.ContainsKey(label)?seen[label]:"",
@@ -130,15 +144,16 @@ namespace Olympus {
             });
             try {active.Start(ip,port);}
             catch {active.Dispose();throw;}
-            address=ip.ToString();hub=active;
+            address=ip.ToString();hub=active;addressTimer.Start();
         }
         void WriteCard(string name) {
-            if(hub==null || !Lan.Label(name) || name.Equals(Environment.MachineName,StringComparison.OrdinalIgnoreCase) ||
+            if(hub==null || !LocalAddresses().Contains(address) || !Lan.Label(name) || name.Equals(Environment.MachineName,StringComparison.OrdinalIgnoreCase) ||
                hub.Labels.Any(n=>n.Equals(name,StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException();
             using(var picker=new SaveFileDialog {FileName="BlindSpot-"+name+".blindspot",
                 Filter="BLINDSPOT|*.blindspot",DefaultExt="blindspot",RestoreDirectory=true}) {
                 if(picker.ShowDialog(this)!=DialogResult.OK)return;
-                if(!Path.GetExtension(picker.FileName).Equals(".blindspot",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+                if(!Path.GetExtension(picker.FileName).Equals(".blindspot",StringComparison.OrdinalIgnoreCase)||
+                    hub==null||!LocalAddresses().Contains(address))throw new InvalidDataException();
                 using(var output=new FileStream(picker.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                     var invite=hub.Invite(name,address);
                     try {

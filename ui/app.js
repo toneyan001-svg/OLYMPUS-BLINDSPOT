@@ -30,7 +30,8 @@ function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(
 function layout(){
   document.documentElement.lang=lang;
   $('nav').innerHTML='<small>'+t('monitor')+'</small>'+['overview','timeline','alerts','map',...(native&&mode==='local'?['agents']:[])].map(navBtn).join('')+'<small>'+t('tools')+'</small>'+['coverage','files','reports'].map(navBtn).join('');
-  $('offline').innerHTML=icon('lock')+t(team.address?'receiving':'offline');
+  $('offline').innerHTML=icon('lock')+t(addressMissing()?'addressMissing':team.address?'receiving':'offline');
+  renderTeamStatus();
   $('title').textContent=t(page);
   $('subtitle').textContent=t(page==='agents'?'teamText':page==='overview'?'subtitle':page==='coverage'?'coverageText':page==='map'?'networkText':page==='reports'?'scope':'context');
   $('mode').className=mode==='local'?'real':mode;

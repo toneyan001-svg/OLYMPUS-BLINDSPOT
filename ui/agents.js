@@ -18,15 +18,29 @@ function auditStatus(device){
   return '<button class="flat" data-audit="'+esc(device.label)+'">'+t('events')+' · '+a.rows+'</button>'+
     flags.map(text=>'<small class="amber">'+esc(text)+'</small>').join('');
 }
+const addressMissing=()=>!!team.address&&!team.ips.includes(team.address);
+function renderTeamStatus(){
+  const badge=$('health');
+  badge.hidden=mode!=='local'||!team.address;
+  if(badge.hidden)return;
+  const online=team.devices.filter(d=>agentStatus(d)==='online').length;
+  const stale=team.devices.filter(d=>agentStatus(d)==='stale').length;
+  const missing=addressMissing();
+  badge.textContent=missing?t('addressMissing'):t('online')+' '+online+' / '+team.devices.length+
+    (stale?' · '+t('stale')+' '+stale:'');
+  badge.className='chip '+(missing||stale?'bad':online&&online===team.devices.length?'good':'');
+  badge.title=missing?t('rebindHelp'):t('agentNote');
+  $('offline').innerHTML=icon('lock')+t(missing?'addressMissing':'receiving');
+}
 function agentPanel(){
-  const active=!!team.address;
-  const machine=active?'<span class="chip good">'+esc(team.address)+':47731</span>':
+  const active=!!team.address,missing=addressMissing();
+  const machine=active?'<span class="chip '+(missing?'bad':'good')+'">'+esc(team.address)+':47731</span>':
     team.ips.length?'<select aria-label="IP" id="team-ip">'+team.ips.map(ip=>'<option '+(ip===selectedIp?'selected':'')+'>'+esc(ip)+'</option>').join('')+'</select>':'';
-  const title=active?t('receiving'):t('stopped');
+  const title=t(missing?'addressMissing':active?'receiving':'stopped');
   const start=active?btn('stopReceiver',t('teamStop')):team.ips.length?btn('listen',t('teamStart'),'primary'):'';
-  const first='<div class="panel pad stack"><div class="row spread"><h2>'+t('mainPc')+'</h2><span class="chip '+(active?'good':'')+'">'+title+'</span></div><p class="muted">'+t(team.ips.length?'selectIP':'noIP')+'</p><div class="row">'+machine+start+btn('refresh',t('refresh'))+btn('tray',t('toTray'))+'</div>'+
+  const first='<div class="panel pad stack"><div class="row spread"><h2>'+t('mainPc')+'</h2><span class="chip '+(missing?'bad':active?'good':'')+'">'+title+'</span></div><p class="muted">'+t(missing?'rebindHelp':team.ips.length?'selectIP':'noIP')+'</p><div class="row">'+machine+start+btn('refresh',t('refresh'))+btn('tray',t('toTray'))+'</div>'+
     (active?'<div class="muted break">TLS · SHA-256 &nbsp; <code>'+esc(team.pin)+'</code></div>':'')+'</div>';
-  const invite=active?'<div class="panel pad stack"><h2>'+t('invite')+'</h2><p class="muted">'+t('inviteText')+'</p><div class="row"><input id="team-label" autocomplete="off" maxlength="32" placeholder="PC-01" aria-label="'+t('teamLabel')+'" value="'+esc(draft)+'">'+btn('invite',t('invite'),'primary')+'</div><p class="muted">'+t('instructions')+'</p></div>':'';
+  const invite=active&&!missing?'<div class="panel pad stack"><h2>'+t('invite')+'</h2><p class="muted">'+t('inviteText')+'</p><div class="row"><input id="team-label" autocomplete="off" maxlength="32" placeholder="PC-01" aria-label="'+t('teamLabel')+'" value="'+esc(draft)+'">'+btn('invite',t('invite'),'primary')+'</div><p class="muted">'+t('instructions')+'</p></div>':'';
   const counts={online:0,stale:0,waiting:0};
   const list=team.devices.map(device=>{
     const status=agentStatus(device),name=esc(device.label);
@@ -95,4 +109,4 @@ function teamAction(d){
 }
 document.addEventListener('input',e=>{if(e.target.id==='team-label')draft=e.target.value;});
 document.addEventListener('change',e=>{if(e.target.id==='team-ip')selectedIp=e.target.value;});
-setInterval(()=>{if(page==='agents'&&!$('detail').open&&document.activeElement?.tagName!=='SELECT')render();},15000);
+setInterval(()=>{renderTeamStatus();if(page==='agents'&&!$('detail').open&&document.activeElement?.tagName!=='SELECT')render();},15000);

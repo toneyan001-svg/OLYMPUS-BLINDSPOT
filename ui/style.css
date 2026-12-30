@@ -72,3 +72,6 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 .trace-step span{font-size:13px;color:#bfcfe2}
 .trace-step small{font-size:12px;line-height:1.5}
 @media print{.trace-step,.trace-step *,.story ul{background:white!important;color:#162334!important;break-inside:avoid}.case-report{break-inside:auto}}
+#health[hidden]{display:none}
+#health{min-height:28px;line-height:1.4}
+@media print{#health{display:none}}
