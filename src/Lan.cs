@@ -217,15 +217,22 @@ namespace Olympus {
         }
         async Task Accept() {
             while(!stopped.IsCancellationRequested) {
+                TcpClient tcp=null;
                 try {
-                    var tcp=await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    tcp=await listener.AcceptTcpClientAsync().ConfigureAwait(false);
                     var remote=((IPEndPoint)tcp.Client.RemoteEndPoint).Address;
-                    if((!Lan.Private(remote)&&!IPAddress.IsLoopback(remote))||!slots.Wait(0)){tcp.Close();continue;}
-                    Dispatch(tcp);
+                    if((!Lan.Private(remote)&&!IPAddress.IsLoopback(remote))||!slots.Wait(0))continue;
+                    try { Dispatch(tcp); }
+                    catch { slots.Release(); throw; }
+                    tcp=null; // Dispatch now owns this connection and its slot.
+                    continue;
                 } catch(Exception) {
                     if(stopped.IsCancellationRequested)return;
-                    await Task.Delay(500).ConfigureAwait(false);
+                } finally {
+                    if(tcp!=null)tcp.Close();
                 }
+                // The Framework compiler ships with C# 5. Await outside catch.
+                await Task.Delay(500).ConfigureAwait(false);
             }
         }
         void Dispatch(TcpClient client) {
