@@ -163,12 +163,12 @@ namespace Olympus {
         readonly Dictionary<string,DateTime> accepted=new Dictionary<string,DateTime>();
         readonly CancellationTokenSource stopped=new CancellationTokenSource();
         readonly X509Certificate2 identity;
-        readonly Action<Snapshot> receive;
+        readonly Action<Snapshot,TaskCompletionSource<bool>> receive;
         TcpListener listener;
         internal string Pin {get {return Lan.Digest(identity.RawData);} }
         internal int ActivePort {get {return ((IPEndPoint)listener.LocalEndpoint).Port;}}
         internal string[] Labels {get{lock(gate)return members.Select(m=>m.label).ToArray();}}
-        internal Hub(LocalStore store,Action<Snapshot> receive) {
+        internal Hub(LocalStore store,Action<Snapshot,TaskCompletionSource<bool>> receive) {
             this.store=store; this.receive=receive;
             var existing=store.Read("members");
             members=existing==null?new List<Membership>():Lan.Decode<List<Membership>>(existing);
@@ -236,7 +236,7 @@ namespace Olympus {
             }
         }
         void Dispatch(TcpClient client) {
-            Task.Run(()=>{
+            Task.Run(async ()=>{
                 try {
                     using(client)
                     using(stopped.Token.Register(client.Close))
@@ -254,11 +254,20 @@ namespace Olympus {
                         }
                         tls.WriteByte(1);
                         var snap=Lan.Validate(Lan.Decode<Snapshot>(Lan.Frame(tls)),member.label);
-                        lock(gate) {
-                            if(stopped.IsCancellationRequested||!members.Contains(member))return;
-                            receive(snap);
+                        var receipt=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        using(var deadline=new Timer(_=>receipt.TrySetResult(false),null,11000,Timeout.Infinite))
+                        using(stopped.Token.Register(()=>receipt.TrySetResult(false))) {
+                            lock(gate) {
+                                if(stopped.IsCancellationRequested||!members.Contains(member))return;
+                                // The callback posts to the UI without waiting for it.
+                                receive(snap,receipt);
+                            }
+                            if(!await receipt.Task.ConfigureAwait(false))return;
+                            lock(gate) {
+                                if(stopped.IsCancellationRequested||!members.Contains(member))return;
+                            }
+                            tls.WriteByte(2);
                         }
-                        tls.WriteByte(2);
                     }
                 } catch(Exception) { /* A malformed or interrupted connection affects this peer only. */ }
                 finally { slots.Release(); }

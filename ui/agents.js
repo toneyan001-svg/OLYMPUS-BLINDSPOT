@@ -19,25 +19,32 @@ function agentPanel(){
     return '<tr><td><button class="flat" data-peer="'+name+'">'+name+'</button></td><td><span class="chip '+(status==='online'?'good':status==='stale'?'bad':'')+'">'+t(status)+'</span></td><td>'+stamp(device.last)+'</td><td><button data-remove="'+name+'">'+t('revoke')+'</button></td></tr>';
   }).join('');
   const devices=active?'<div class="panel">'+head(t('agents')+' · '+team.devices.length,'TCP 47731')+(list?'<table><thead><tr><th>'+t('teamLabel')+'</th><th>'+t('status')+'</th><th>'+t('lastSeen')+' UTC</th><th></th></tr></thead><tbody>'+list+'</tbody></table>':emptyView('noPeers'))+'</div>':'';
-  const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
+  const warning=historyProblem?'<p class="amber">'+t(team.blocked?'historyBlocked':'historyFailure')+'</p>'+
+    (team.blocked?'':btn('retryHistory',t('retryHistory'))):'';
+  const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+warning+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
   return first+invite+devices+history;
 }
-function persist(){
-  if(team.keep && !historyProblem && sessions.local.hosts.length)
-    send('store:'+JSON.stringify({format:'olympus-v1',demo:false,...sessions.local}));
+function persist(receipt){
+  if(receipt && historyProblem && team.keep) { send('reject:'+receipt);return; }
+  const canSave=team.keep&&!historyProblem&&sessions.local.hosts.length;
+  const history=canSave?JSON.stringify({format:'olympus-v1',demo:false,...sessions.local}):'';
+  if(receipt)send('receipt:'+receipt+':'+history);
+  else if(canSave)send('store:'+history);
 }
 function handleTeam(msg){
   if(msg.type==='team'){
     const justEnabled=msg.keep&&!team.keep;
     team=msg;
     if(!team.keep)historyProblem=false;
+    if(team.blocked)historyProblem=true;
     if(justEnabled)persist();
     if(team.devices.some(d=>d.label===draft))draft='';
     if(!team.ips.includes(selectedIp))selectedIp=team.ips[0]||'';
   }else if(msg.type==='restore'){
     try{sessions.local=Model.parse(JSON.parse(msg.payload));}
-    catch{historyProblem=true;}
+    catch{historyProblem=true;send('team:invalid');}
   }else if(msg.type==='historyFailure')historyProblem=true;
+  else if(msg.type==='historyResumed'){historyProblem=false;persist();}
   else if(msg.type==='teamFailure'){toast(t('teamFailure'));return true;}
   else return false;
   if(mode==='local')render();
@@ -58,6 +65,7 @@ function teamAction(d){
       send('team:add:'+draft);break;
     case 'remember':send('team:remember');break;
     case 'forget':if(window.confirm(t('forgetText')))send('team:forget');break;
+    case 'retryHistory':send('team:retry');break;
     case 'refresh':send('team:refresh');break;
     case 'tray':send('team:hide');break;
   }

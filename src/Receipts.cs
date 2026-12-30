@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Olympus {
+    // Only the UI thread mutates these collections. Socket tasks wait for the
+    // associated completion, never for a lock held by a form or file dialog.
+    internal sealed class Receipts {
+        sealed class Entry {
+            internal string label;
+            internal TaskCompletionSource<bool> reply;
+            internal bool staged;
+        }
+        readonly Dictionary<string,Entry> entries=new Dictionary<string,Entry>();
+        readonly Action<string> write;
+        readonly Action<string> received;
+        string pending;
+        internal bool Enabled {get;private set;}
+        internal bool Blocked {get;private set;}
+        internal Receipts(Action<string> write,Action<string> received) {
+            this.write=write;this.received=received;
+        }
+        internal void Configure(bool enable) {
+            if(Enabled==enable)return;
+            Cancel(null);
+            pending=null;
+            Enabled=enable;
+            Blocked=false;
+        }
+        internal void Block() {
+            Blocked=true;
+            pending=null;
+            Cancel(null);
+        }
+        internal void Cancel(string label) {
+            var ids=entries.Where(p=>label==null||p.Value.label==label).Select(p=>p.Key).ToArray();
+            foreach(var id in ids)Finish(id,false);
+        }
+        internal string Expect(string label,TaskCompletionSource<bool> reply) {
+            if(Blocked || reply.Task.IsCompleted) {
+                reply.TrySetResult(false);
+                return null;
+            }
+            foreach(var id in entries.Where(p=>p.Value.reply.Task.IsCompleted).Select(p=>p.Key).ToArray())
+                entries.Remove(id);
+            var key=Guid.NewGuid().ToString("N");
+            entries.Add(key,new Entry{label=label,reply=reply});
+            return key;
+        }
+        void Finish(string id,bool ok) {
+            Entry entry;
+            if(!entries.TryGetValue(id,out entry))return;
+            entries.Remove(id);
+            if(entry.reply.TrySetResult(ok)&&ok)received(entry.label);
+        }
+        internal void Reject(string id) {Finish(id,false);}
+        internal void Local(string history) {
+            if(Enabled&&!Blocked)pending=history;
+        }
+        // Called only after the UI has parsed, validated and merged the records.
+        internal bool Applied(string id,string history) {
+            Entry entry;
+            if(!entries.TryGetValue(id,out entry)||entry.staged)return false;
+            if(Blocked||Enabled!=(!String.IsNullOrEmpty(history))) {
+                Finish(id,false);return false;
+            }
+            if(!Enabled) {
+                Finish(id,true);return false;
+            }
+            entry.staged=true;
+            pending=history;
+            return true;
+        }
+        internal bool Flush() {
+            if(pending==null || Blocked || !Enabled)return true;
+            var ids=entries.Where(p=>p.Value.staged).Select(p=>p.Key).ToArray();
+            try { write(pending); }
+            catch(Exception) {
+                foreach(var id in ids)Finish(id,false);
+                // Retain the latest checkpoint in memory for an explicit retry.
+                return false;
+            }
+            pending=null;
+            foreach(var id in ids)Finish(id,true);
+            return true;
+        }
+    }
+}

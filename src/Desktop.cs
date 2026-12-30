@@ -35,7 +35,9 @@ namespace Olympus {
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Desktop());
         }
-        internal Desktop() {
+        internal Desktop():this(LocalStore.Profile()) {}
+        internal Desktop(LocalStore profile) {
+            privateStore=profile;
             Text=Title; ClientSize=new Size(1350,840); MinimumSize=new Size(900,630);
             StartPosition=FormStartPosition.CenterScreen;
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);

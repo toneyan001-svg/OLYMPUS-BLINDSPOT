@@ -24,7 +24,7 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Drawing.dll',
   '/r:System.Windows.Forms.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll','/r:build\app\Microsoft.Web.WebView2.Core.dll',
   '/r:build\app\Microsoft.Web.WebView2.WinForms.dll','/resource:build\app\Viewer.html,index.html',
-  '/r:System.Security.dll','/r:System.Runtime.Serialization.dll','src\LocalStore.cs','src\Lan.cs','src\TeamDesktop.cs','src\Collector.cs','src\Desktop.cs','src\Events.cs')
+  '/r:System.Security.dll','/r:System.Runtime.Serialization.dll','src\LocalStore.cs','src\Lan.cs','src\Receipts.cs','src\TeamDesktop.cs','src\Collector.cs','src\Desktop.cs','src\Events.cs')
 & $csc /codepage:65001 /langversion:5 /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpot.exe @common
 Check-Result
 & $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:exe /win32icon:build\olympus.ico /out:build\app\Snapshot.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\SnapshotTool.cs
@@ -45,7 +45,7 @@ if ($Test) {
     Check-Result
     & .\build\parser.exe
     Check-Result
-    & $csc /codepage:65001 /langversion:5 /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common src\Outbox.cs tests\Outbox.cs tests\Windows.cs tests\Team.cs
+    & $csc /codepage:65001 /langversion:5 /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common src\Outbox.cs tests\Outbox.cs tests\Receipts.cs tests\Windows.cs tests\Team.cs
     Check-Result
     try {
         & .\build\app\Smoke.exe

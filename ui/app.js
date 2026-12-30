@@ -253,7 +253,7 @@ function report(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if(d.peer||d.remove||['listen','stopReceiver','refresh','invite','remember','forget','tray'].includes(d.action))return teamAction(d);
+  if(d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray'].includes(d.action))return teamAction(d);
   if('row' in d)return showRow(display[d.row]);
   if('lead' in d)return showLead(leads[d.lead]);
   if('edge' in d)return showRow(edges[d.edge].r);
@@ -296,14 +296,18 @@ native?.addEventListener('message',({data:m})=>{
       s.hosts=m.type==='scan'?[machine,...other]:[...other,machine];
       s.gap=s.gap||!!m.snapshot.gap;
       addRows(s,records);
-      persist();
+      persist(m.type==='remote'?m.receipt:null);
     }else if(m.type==='files'){
       addRows(s,m.rows.map(Model.normalize));
       s.gap=s.gap||m.gap;persist();
     }else if(m.type==='folder'){folder=m.path;}
     else if(m.type==='saved'){toast(t('saved'));return;}
     else if(m.type==='error'){scan=false;toast(t('failedScan'));}
-  }catch{scan=false;toast(t('failedScan'));}
+  }catch{
+    if(m.type==='remote'&&m.receipt)send('reject:'+m.receipt);
+    if(m.type==='scan')scan=false;
+    toast(t('failedScan'));
+  }
   if(mode==='local')render();
 });
 setInterval(()=>{if(live&&mode==='local')run();},30000);

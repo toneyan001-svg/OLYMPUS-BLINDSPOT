@@ -136,6 +136,8 @@ Object.assign(messages,{
  toTray:['Свернуть в трей','Minimize to tray','Փոքրացնել'],
  invalidAgent:['Используйте уникальную метку из 1–32 латинских букв, цифр, дефисов или подчёркиваний. Начните с буквы или цифры.','Use a unique 1–32 character label (A–Z, 0–9, - or _). Start with a letter or digit.','Օգտագործեք եզակի անուն՝ 1–32 լատինատառ նիշ, թիվ, - կամ _։ Սկսեք տառով կամ թվով։'],
  teamFailure:['Не удалось выполнить действие. Проверьте IP, доступность порта и уникальность имени ПК или файла.','Action failed. Check IP, port availability and whether the PC or file name is already used.','Գործողությունը ձախողվեց։ Ստուգեք IP-ն, պորտը, ֆայլի կամ սարքի անունը։'],
+ retryHistory:['Повторить запись','Retry saving','Կրկին պահպանել'],
+ historyBlocked:['Не удалось открыть сохранённую историю. Файл не изменён. Восстановите его из копии или явно удалите историю, чтобы начать заново.','Saved history could not be opened. It has not been overwritten. Recover it from backup or erase it to start again.','Պահված պատմությունը չբացվեց։ Ֆայլը չի փոխվել։ Վերականգնեք պատճենից կամ ջնջեք պատմությունը և սկսեք նորից։'],
  historyFailure:['Ошибка истории на диске. Экспортируйте важные записи до закрытия.','Disk history error. Export important records before closing.','Պահպանման սխալ։ Արտահանեք կարևոր գրառումները փակելուց առաջ։'],
  savedOn:['Сохранение включено','History enabled','Պահպանումը միացված է'],
  localOnly:['Только в памяти','In memory only','Միայն հիշողության մեջ'],

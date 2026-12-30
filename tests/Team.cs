@@ -16,6 +16,13 @@ static class TeamTest {
         catch(Exception) { return; }
         throw new Exception("Unexpected success");
     }
+    internal static Snapshot Sample(Snapshot example) {
+        var sample=new Snapshot{host="spoof",at=DateTime.UtcNow.ToString("o")};
+        foreach(var c in example.checks)
+            sample.checks.Add(new Check {group=c.group,channel=c.channel,count=c.group=="login"?1:0});
+        sample.rows.Add(new Row{kind="remote",channel="Security",time=sample.at,host="spoof",record="12",code=4624});
+        return sample;
+    }
     internal static void Run(Snapshot example) {
         string root=Path.Combine(Path.GetTempPath(),"Olympus-"+Guid.NewGuid().ToString("N"));
         var dir=new LocalStore(root);
@@ -35,9 +42,8 @@ static class TeamTest {
             Invitation[] cards;
             var loop=IPAddress.Loopback;
             var token=CancellationToken.None;
-            var sample=new Snapshot{host="spoof",at=DateTime.UtcNow.ToString("o"),checks=example.checks};
-            sample.rows.Add(new Row{kind="remote",channel="Security",time=sample.at,host="spoof",record="12",code=4624});
-            using(var hub=new Hub(dir,arrivals.Add)){
+            var sample=Sample(example);
+            using(var hub=new Hub(dir,(snapshot,reply)=>{arrivals.Add(snapshot);reply.SetResult(true);})){
                 hub.Start(loop,0);
                 cards=Enumerable.Range(1,10).Select(i=>hub.Invite("PC-"+i,"192.168.0.10")).ToArray();
                 Reject(()=>hub.Invite("pc-1","192.168.0.10"));
@@ -49,22 +55,35 @@ static class TeamTest {
                 Reject(()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
                 Check(arrivals.Count==0);
                 Console.WriteLine("Unauthorized token and wrong receiver pin rejected.");
-                Parallel.ForEach(cards,new ParallelOptions{MaxDegreeOfParallelism=4},
-                    card=>Lan.UploadTo(loop,hub.ActivePort,card,sample,token));
+                using(var start=new Barrier(cards.Length)) {
+                    var senders=cards.Select(card=>Task.Factory.StartNew(()=>{
+                        if(!start.SignalAndWait(TimeSpan.FromSeconds(15)))throw new TimeoutException();
+                        Lan.UploadTo(loop,hub.ActivePort,card,sample,token);
+                    },token,TaskCreationOptions.LongRunning,TaskScheduler.Default)).ToArray();
+                    Task.WaitAll(senders);
+                }
                 Check(arrivals.Count==10 && arrivals.Select(a=>a.host).Distinct().Count()==10);
                 Check(arrivals.All(s=>s.host==s.rows[0].host&&s.host!="spoof"));
                 hub.Revoke(cards[0].label);
-                Console.WriteLine("Ten simulated senders passed through TLS on loopback.");
+                Console.WriteLine("Ten concurrent simulated senders passed through TLS on loopback.");
             }
             // The receiver is offline. Stage a new event, then simulate reopening both processes.
             var pending=new Outbox(dir,cards[1]);
             var retry=pending.Transfer(sample,token,(a,b,c)=>{throw new IOException("Offline");});
             Check(!retry.delivered && pending.Pending().rows.Count==1);
-            using(var hub=new Hub(dir,arrivals.Add)){
+            // The receiver validates the frame but declines to confirm delivery.
+            int declined=0;
+            using(var hub=new Hub(dir,(snapshot,reply)=>{Interlocked.Increment(ref declined);reply.SetResult(false);})) {
+                hub.Start(loop,0);
+                var refused=pending.Transfer(sample,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));
+                Check(declined==1&&!refused.delivered&&pending.Pending().rows.Count==1);
+            }
+            Console.WriteLine("Receiver refusal preserves the retry queue.");
+            using(var hub=new Hub(dir,(snapshot,reply)=>{arrivals.Add(snapshot);reply.SetResult(true);})){
                 hub.Start(loop,0);
                 Check(hub.Pin==cards[1].pin && hub.Labels.Length==9);
                 Reject(()=>Lan.UploadTo(loop,hub.ActivePort,cards[0],sample,token));
-                var delta=new Snapshot {at=sample.at,host="spoof",checks=example.checks};
+                var delta=new Snapshot {at=sample.at,host="spoof",checks=sample.checks};
                 delta.rows.Add(new Row {kind="failed",channel="Security",time=delta.at,host="spoof",record="13",code=4625});
                 var resumed=new Outbox(new LocalStore(root),cards[1]);
                 var sent=resumed.Transfer(delta,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));

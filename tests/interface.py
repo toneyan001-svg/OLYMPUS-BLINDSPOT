@@ -75,6 +75,49 @@ with sync_playwright() as p:
     el('nav [data-action=files]').click()
     el('[data-action=watch]').click()
     assert page.evaluate('window.request')=='watch'
+    # The UI only confirms merged batches. A retry must not duplicate a record.
+    page.evaluate("""()=>{
+      const now=new Date().toISOString();
+      window.teamState={type:'team',address:'192.168.0.10',ips:['192.168.0.10'],pin:'AB',
+        devices:[{label:'PC-42',last:now},{label:'PC-43',last:''},
+          {label:'PC-44',last:new Date(Date.now()-96000).toISOString()}],keep:false};
+      receive({data:teamState});
+      window.batch={type:'remote',receipt:'t1',snapshot:{...Model.demo().hosts[0],host:'PC-42',
+        rows:[{...Model.demo().rows[0],host:'PC-42'}]}};
+      receive({data:batch});
+    }""")
+    assert page.evaluate("window.request")=='receipt:t1:'
+    page.evaluate("receive({data:batch})")
+    assert el('#stats strong').all_inner_texts()[:2]==['2','52']
+    page.evaluate("""receive({data:{...batch,receipt:'bad',snapshot:{...batch.snapshot,
+                    rows:[Model.demo().rows[0]]}}})""")
+    assert page.evaluate('window.request')=='reject:bad'
+    assert el('#stats strong').all_inner_texts()[:2]==['2','52']
+    el('nav [data-action=agents]').click()
+    assert el('button[data-peer]').count()==3
+    assert page.evaluate("team.devices.map(agentStatus)")==['online','waiting','stale']
+    el('[data-peer="PC-42"]').click()
+    assert el('#host').input_value()=='PC-42'
+    page.evaluate("receive({data:{...teamState,keep:true}})")
+    assert page.evaluate("window.request.startsWith('store:')")
+    page.evaluate("receive({data:{...batch,receipt:'t2'}})")
+    key,ticket,saved=page.evaluate("window.request").split(':',2)
+    assert (key,ticket)==('receipt','t2')
+    case=json.loads(saved)
+    assert len(case['hosts'])==2 and len(case['rows'])==52 and case['demo'] is False
+    page.evaluate("receive({data:{type:'historyFailure'}});receive({data:batch})")
+    assert page.evaluate("window.request")=='reject:t1'
+    el('nav [data-action=agents]').click()
+    el('[data-action=retryHistory]').click()
+    assert page.evaluate("window.request")=='team:retry'
+    page.evaluate("receive({data:{type:'historyResumed'}})")
+    assert page.evaluate("window.request.startsWith('store:')")
+    page.reload()
+    page.evaluate("payload=>receive({data:{type:'restore',payload}})",saved)
+    assert el('#stats strong').all_inner_texts()[:2]==['2','52']
+    page.evaluate("receive({data:{type:'restore',payload:'{broken'}})")
+    assert page.evaluate("window.request")=='team:invalid'
+    assert el('#stats strong').all_inner_texts()[:2]==['2','52']
     assert not errors,errors
     browser.close()
     print('Desktop bridge, simulation, filters, 3 languages, replay, imports, escaping, report and checksum verified.')
