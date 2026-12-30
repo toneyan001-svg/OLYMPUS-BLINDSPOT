@@ -13,6 +13,7 @@ namespace Olympus {
 
     public sealed class Snapshot {
         public string host=Environment.MachineName, at;
+        public bool gap;
         public List<Check> checks=new List<Check>();
         public List<Row> rows=new List<Row>();
     }

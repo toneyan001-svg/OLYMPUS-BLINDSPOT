@@ -12,7 +12,7 @@ const t=k=>messages[k]?.[['ru','en','hy'].indexOf(lang)]||k;
 const label=k=>({start:'System',protection:'Defender',usb:'USB',file:'Sysmon · 11'}[k]||t(k));
 const stamp=s=>s?s.slice(0,10)+' '+s.slice(11,19):'—';
 const icons={
- overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ agents:'M3 4h13v10H3z M9 14v5m-4 0h7 M16 9h5v12h-5z',overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  timeline:'M2 12h5l3-8 4 16 3-8h5', alerts:'M12 3 2 20h20L12 3z M12 9v4m0 3v.5',
  coverage:'M12 2 3 6v6c0 5 6 9 9 10 3-1 9-5 9-10V6z M8 12l3 3 5-6',
  map:'M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6z M12 8v4H5v4 M12 12h7v4',
@@ -29,12 +29,12 @@ const options=(values,selected,first,print=v=>v)=>'<option value="">'+t(first)+'
 function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>$('toast').hidden=true,5000);}
 function layout(){
   document.documentElement.lang=lang;
-  $('nav').innerHTML='<small>'+t('monitor')+'</small>'+['overview','timeline','alerts','map'].map(navBtn).join('')+'<small>'+t('tools')+'</small>'+['coverage','files','reports'].map(navBtn).join('');
-  $('offline').innerHTML=icon('lock')+t('offline');
+  $('nav').innerHTML='<small>'+t('monitor')+'</small>'+['overview','timeline','alerts','map',...(native&&mode==='local'?['agents']:[])].map(navBtn).join('')+'<small>'+t('tools')+'</small>'+['coverage','files','reports'].map(navBtn).join('');
+  $('offline').innerHTML=icon('lock')+t(team.address?'receiving':'offline');
   $('title').textContent=t(page);
-  $('subtitle').textContent=t(page==='overview'?'subtitle':page==='coverage'?'coverageText':page==='map'?'networkText':page==='reports'?'scope':'context');
+  $('subtitle').textContent=t(page==='agents'?'teamText':page==='overview'?'subtitle':page==='coverage'?'coverageText':page==='map'?'networkText':page==='reports'?'scope':'context');
   $('mode').className=mode==='local'?'real':mode;
-  $('mode').textContent=t(mode)+(live&&mode==='local'?' · 30 s':'');
+  $('mode').textContent=t(mode==='local'&&team.address?'mainPc':mode)+(live&&mode==='local'?' · 30 s':'');
   $('fresh').textContent=mode==='local'&&scan?t('wait'):session().hosts.length?stamp(session().hosts.map(h=>h.at).sort().pop())+' UTC':'';
   $('switch').textContent=t(mode==='local'?'demo':native?'local':mode==='data'?'demo':'back');
   $('switch').hidden=!native && mode==='demo';
@@ -49,8 +49,12 @@ function layout(){
   const noFilter=['coverage','alerts','map'].includes(page);
   for(const id of ['query','kind']) $(id).hidden=noFilter;
   $('host').hidden=false;
+  for(const el of [document.querySelector('.filters'),$('stats')])el.style.display=page==='agents'?'none':'';
+  if(page==='agents')for(const id of ['scan','live','period'])$(id).hidden=true;
 }
 function render(){
+  const editing=document.activeElement?.id==='team-label';
+  const caret=editing?document.activeElement.selectionStart:0;
   const s=session();
   const machines=s.hosts.filter(h=>!host||h.host===host);
   const checks=machines.flatMap(h=>h.checks);
@@ -63,14 +67,14 @@ function render(){
   if(page==='files') display=display.filter(r=>['access','file','usb','changed','renamed','deleted','created'].includes(r.kind));
   display.reverse();
   layout();
-  $('banner').textContent=[mode==='demo'?t('sim'):mode==='data'?t('imported'):'',s.gap?t('gap'):'',
-    checks.some(c=>c.status!=='ok'||c.skipped)&&page!=='coverage'?t('partial'):''].filter(Boolean).join('  ');
+  $('banner').textContent=[mode==='local'&&historyProblem?t('historyFailure'):'',mode==='demo'?t('sim'):mode==='data'?t('imported'):'',s.gap?t('gap'):'',
+    checks.some(c=>c.status!=='ok'||c.skipped)&&!['coverage','agents'].includes(page)?t('partial'):''].filter(Boolean).join('  ');
   $('stats').innerHTML=[
     ['pcs','map','blue',machines.length],['events','timeline','mint',past.length],
     ['leads','alerts','amber',leads.length],['gaps','coverage','red',checks.filter(c=>!c.count||c.status!=='ok'||c.skipped).length]
   ].map(([k,id,color,value])=>btn(id,'<span class="icon '+color+'">'+icon(k==='pcs'?k:id,22)+'</span><span><span class="muted">'+t(k)+'</span><strong>'+value+'</strong></span>','card')).join('');
   renderTime();
-  let html='';
+  let html=page==='agents'?agentPanel():'';
   if(page==='overview') html='<div class="split">'+eventPanel(7)+leadPanel(4)+'</div>';
   if(page==='timeline') html=eventPanel(limit);
   if(page==='alerts') html=leadPanel(limit);
@@ -80,10 +84,11 @@ function render(){
   if(page==='reports')html='<div class="panel pad stack"><h2>'+t('snapshot')+'</h2><p class="muted">'+t('saveText')+'</p><div class="row">'+
     (mode!=='demo'&&machines.length?btn('save',t('save'),'primary'):'')+btn('report',t('report'))+btn('print',t('print'))+'</div></div>'+leadPanel(12)+eventPanel(40);
   $('content').innerHTML=html;
+  if(editing&&$('team-label')){$('team-label').focus({preventScroll:true});$('team-label').setSelectionRange(caret,caret);}
 }
 function renderTime(){
   const target=$('timeline');
-  if(page==='coverage'||!pool.length){target.innerHTML='';return;}
+  if(page==='coverage'||page==='agents'||!pool.length){target.innerHTML='';return;}
   if(dragging && $('seek')){
     const el=$('seek');
     const pos=cursor??Number(el.max);
@@ -160,6 +165,7 @@ function reset(){
 }
 function go(k){
   halt();limit=60;
+  if(k==='agents')reset();
   if(['map','alerts','coverage','files'].includes(k)){kind=query='';$('query').value='';}
   if(k==='coverage')cursor=null;
   page=k;render();window.scrollTo(0,0);
@@ -207,7 +213,7 @@ async function sha(text){
 function output(ext,text){
   if(native){send(ext+':'+text);return;}
   const url=URL.createObjectURL(new Blob([text],{type:ext==='json'?'application/json':'text/html'}));
-  const a=document.createElement('a');a.download='Olympus.'+ext;a.href=url;a.click();
+  const a=document.createElement('a');a.download='BlindSpot.'+ext;a.href=url;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function save(){
@@ -237,7 +243,7 @@ async function importFiles(files){
 }
 function report(){
   const summary=[t(mode),host||t('all'),kind?t(kind):t('any'),query,cursor===null?t('end'):new Date(cursor).toISOString()].filter(Boolean).map(esc).join(' · ');
-  const out='<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\'"><title>OLYMPUS BLINDSPOT</title><style>body{font:14px/1.6 Segoe UI,Arial,sans-serif;max-width:1080px;margin:40px auto;color:#122438;padding:0 16px}article,td,th{padding:10px;border-bottom:1px solid #cbd3da;text-align:left}table{width:100%;border-collapse:collapse;font-size:12px;overflow-wrap:anywhere}h1{color:#117164}tr,article{break-inside:avoid}small{display:block}</style><body><b>OLYMPUS.AM / BLINDSPOT · '+new Date().toISOString()+'</b><h1>'+t('reports')+'</h1><strong>'+summary+'</strong><p>'+esc($('banner').textContent)+'</p><p>'+t('unknown')+'</p><h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
+  const out='<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\'"><title>BLINDSPOT</title><style>body{font:14px/1.6 Segoe UI,Arial,sans-serif;max-width:1080px;margin:40px auto;color:#122438;padding:0 16px}article,td,th{padding:10px;border-bottom:1px solid #cbd3da;text-align:left}table{width:100%;border-collapse:collapse;font-size:12px;overflow-wrap:anywhere}h1{color:#117164}tr,article{break-inside:avoid}small{display:block}</style><body><b>BLINDSPOT · OLYMPUS.AM · '+new Date().toISOString()+'</b><h1>'+t('reports')+'</h1><strong>'+summary+'</strong><p>'+esc($('banner').textContent)+'</p><p>'+t('unknown')+'</p><h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
   (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
   '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+session().hosts.filter(h=>!host||h.host===host).map(coverage).join('')+
   '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','source','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -247,6 +253,7 @@ function report(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.peer||d.remove||['listen','stopReceiver','refresh','invite','remember','forget','tray'].includes(d.action))return teamAction(d);
   if('row' in d)return showRow(display[d.row]);
   if('lead' in d)return showLead(leads[d.lead]);
   if('edge' in d)return showRow(edges[d.edge].r);
@@ -278,14 +285,21 @@ $('clear').onclick=()=>{reset();render();};
 native?.addEventListener('message',({data:m})=>{
   const s=sessions.local;
   try{
+    if(handleTeam(m))return;
     if(m.type==='hash'){pendingHashes.get(m.id)?.(m.value);pendingHashes.delete(m.id);return;}
-    if(m.type==='scan'){
-      scan=false;
-      s.hosts=[Model.snapshot(m.snapshot)];
-      addRows(s,m.snapshot.rows.map(Model.normalize));
+    if(m.type==='scan'||m.type==='remote'){
+      if(m.type==='scan')scan=false;
+      const machine=Model.snapshot(m.snapshot);
+      const records=m.snapshot.rows.map(Model.normalize);
+      if(records.some(r=>r.host!==machine.host))throw Error();
+      const other=s.hosts.filter(h=>h.host!==machine.host);
+      s.hosts=m.type==='scan'?[machine,...other]:[...other,machine];
+      s.gap=s.gap||!!m.snapshot.gap;
+      addRows(s,records);
+      persist();
     }else if(m.type==='files'){
       addRows(s,m.rows.map(Model.normalize));
-      s.gap=s.gap||m.gap;
+      s.gap=s.gap||m.gap;persist();
     }else if(m.type==='folder'){folder=m.path;}
     else if(m.type==='saved'){toast(t('saved'));return;}
     else if(m.type==='error'){scan=false;toast(t('failedScan'));}
@@ -294,4 +308,4 @@ native?.addEventListener('message',({data:m})=>{
 });
 setInterval(()=>{if(live&&mode==='local')run();},30000);
 render();
-if(native)run();
+if(native){send('team:init');run();}

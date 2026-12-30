@@ -8,6 +8,7 @@ class WindowsTest {
     static int Main(){
         var snap=Collector.Scan(1);
         if(snap.checks.Count!=11) return 1;
+        TeamTest.Run(snap);
         foreach(var c in snap.checks){
             // Never print host names, accounts or raw logs to CI.
             Console.WriteLine("{0} {1}",c.group,c.status);

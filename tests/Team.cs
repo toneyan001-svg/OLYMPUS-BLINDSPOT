@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Olympus;
+
+static class TeamTest {
+    static void Check(bool value) { if(!value)throw new Exception("Network assertion failed"); }
+    static void Reject(Action f) {
+        try { f(); }
+        catch(Exception) { return; }
+        throw new Exception("Unexpected success");
+    }
+    internal static void Run(Snapshot example) {
+        string root=Path.Combine(Path.GetTempPath(),"Olympus-"+Guid.NewGuid().ToString("N"));
+        var dir=new LocalStore(root);
+        try {
+            var secret=Encoding.UTF8.GetBytes("test snapshot record");
+            dir.Write("history",secret);
+            Check(!File.ReadAllBytes(Path.Combine(root,"history")).SequenceEqual(secret));
+            Check(new LocalStore(root).Read("history").SequenceEqual(secret));
+            dir.Write("history",new byte[]{11,22,33});
+            Check(dir.Read("history").SequenceEqual(new byte[]{11,22,33}));
+            var raw=File.ReadAllBytes(Path.Combine(root,"history"));
+            raw[raw.Length-1]^=1;File.WriteAllBytes(Path.Combine(root,"history"),raw);
+            Reject(()=>dir.Read("history"));
+            dir.Delete("history");Check(dir.Read("history")==null);
+            Console.WriteLine("DPAPI restore, replace, corruption and removal passed.");
+            var arrivals=new ConcurrentBag<Snapshot>();
+            Invitation[] cards;
+            var loop=IPAddress.Loopback;
+            var token=CancellationToken.None;
+            var sample=new Snapshot{host="spoof",at=DateTime.UtcNow.ToString("o"),checks=example.checks};
+            sample.rows.Add(new Row{kind="remote",channel="Security",time=sample.at,host="spoof",record="12",code=4624});
+            using(var hub=new Hub(dir,arrivals.Add)){
+                hub.Start(loop,0);
+                cards=Enumerable.Range(1,10).Select(i=>hub.Invite("PC-"+i,"192.168.0.10")).ToArray();
+                Reject(()=>hub.Invite("pc-1","192.168.0.10"));
+                Reject(()=>hub.Invite("bad","203.0.113.8"));
+                var bad=Lan.Decode<Invitation>(Lan.Encode(cards[0]));
+                bad.pin=Lan.NewKey();
+                Reject(()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
+                bad.pin=hub.Pin;bad.key=Lan.NewKey();
+                Reject(()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
+                Check(arrivals.Count==0);
+                Console.WriteLine("Unauthorized token and wrong receiver pin rejected.");
+                Parallel.ForEach(cards,new ParallelOptions{MaxDegreeOfParallelism=4},
+                    card=>Lan.UploadTo(loop,hub.ActivePort,card,sample,token));
+                Check(arrivals.Count==10 && arrivals.Select(a=>a.host).Distinct().Count()==10);
+                Check(arrivals.All(s=>s.host==s.rows[0].host&&s.host!="spoof"));
+                hub.Revoke(cards[0].label);
+                Console.WriteLine("Ten simulated senders passed through TLS on loopback.");
+            }
+            using(var hub=new Hub(dir,arrivals.Add)){
+                hub.Start(loop,0);
+                Check(hub.Pin==cards[1].pin && hub.Labels.Length==9);
+                Reject(()=>Lan.UploadTo(loop,hub.ActivePort,cards[0],sample,token));
+                Lan.UploadTo(loop,hub.ActivePort,cards[1],sample,token);
+                Check(arrivals.Count==11);
+            }
+            Console.WriteLine("Saved identity and revocation verified after restart.");
+        } finally {
+            if(Directory.Exists(root))Directory.Delete(root,true);
+        }
+    }
+}

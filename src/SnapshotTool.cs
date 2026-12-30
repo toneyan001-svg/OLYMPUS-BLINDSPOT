@@ -29,8 +29,8 @@ namespace Olympus {
                 if(args.Length==0) {
                     Application.EnableVisualStyles();
                     using(var save=new SaveFileDialog {
-                        Title="OLYMPUS • Save private log snapshot / Сохранить снимок журналов",
-                        FileName="Olympus-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+".json",
+                        Title="BLINDSPOT • Save private log snapshot / Сохранить снимок журналов",
+                        FileName="BlindSpot-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+".json",
                         Filter="JSON|*.json",DefaultExt="json",RestoreDirectory=true
                     }) {
                         if(save.ShowDialog()!=DialogResult.OK) return 0;
@@ -48,11 +48,11 @@ namespace Olympus {
                 var data=Export(Collector.Scan(days));
                 using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 using(var writer=new StreamWriter(stream,new UTF8Encoding(false))) writer.Write(data);
-                if(args.Length==0)MessageBox.Show("JSON saved / Снимок сохранён","OLYMPUS BLINDSPOT");
+                if(args.Length==0)MessageBox.Show("JSON saved / Снимок сохранён","BLINDSPOT");
                 return 0;
             } catch(Exception) {
                 const string message="Cannot save. Choose a new file in a writable folder. / Укажите новое имя файла в доступной папке.";
-                if(args.Length==0)MessageBox.Show(message,"OLYMPUS BLINDSPOT");
+                if(args.Length==0)MessageBox.Show(message,"BLINDSPOT");
                 else Console.Error.WriteLine(message);
                 return 1;
             }

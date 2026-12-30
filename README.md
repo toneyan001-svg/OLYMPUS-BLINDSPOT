@@ -1,15 +1,15 @@
-# OLYMPUS BLINDSPOT
+# BLINDSPOT
 
 **See the unseen. Reconstruct the attack.**  
 A project by **OLYMPUS.AM**
 
-**0.1.0 alpha • Windows x64 • Russian / English / Armenian**
+**0.2.0 alpha • Windows x64 • Russian / English / Armenian**
 
 If someone signed in remotely last night, what do your logs actually show? BlindSpot checks which sources are readable. BlackBox lets you replay the records, open the evidence behind each lead and review several machines together without a hosted server.
 
 ## Windows desktop
 
-For a tested Windows build, open the latest successful [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) run and download the Windows x64 artifact (GitHub login, 14-day retention). Extract the archive and choose either the installer or the portable app folder. Alternatively, build from source below. Run `Olympus.exe` as a standard user on an authorized PC. Windows 10/11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) are the initial targets. A graphical desktop is required. Windows Server compatibility has not been established.
+For a tested Windows build, open the latest successful [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) run and download the Windows x64 artifact (GitHub login, 14-day retention). Extract the archive and choose either the installer or the portable app folder. Alternatively, build from source below. Run `BlindSpot.exe` as a standard user on an authorized PC. Windows 10/11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) are the initial targets. A graphical desktop is required. Windows Server compatibility has not been established.
 
 1. The first scan reads up to 250 recent matching records per query in the past 24 hours. Choose seven days to extend the window. The current session retains earlier records. Closing the app clears the in-memory timeline.
 2. **Blind spots** shows 11 query results across Security, System, Defender and optional Sysmon. Missing, denied, partial and zero-record results differ. The oldest timestamp describes the entire channel. Neither that timestamp nor a successful read proves complete coverage.
@@ -18,13 +18,23 @@ For a tested Windows build, open the latest successful [Windows desktop checks](
 5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
 
+## Connect agents to a main PC
+
+1. On the administrator PC, open **BlindSpot.exe → Agents**, choose the private LAN IPv4 address and start the receiver. TCP 47731 must be reachable only on the trusted LAN. Nothing changes firewall rules or port forwarding. Do not expose this port to the internet. Reserve the address on your LAN.
+2. Create one unique label and invitation per authorized workstation. Transfer the small **.blindspot** file privately. It contains the address, a certificate fingerprint and a reusable secret. Do not publish it. Never copy one credential to several PCs.
+3. Run the standalone **BlindSpotAgent.exe** on the workstation (.NET Framework 4.8 x64, no WebView2 needed). Open its invitation, compare the displayed fingerprint with the main PC over a trusted channel and approve. Delete extra copies of the invitation. The agent has no remote command interface. Revoke lost keys on the main PC. If the IP changes, revoke and re-pair the affected devices.
+4. The agent sends the selected normalized audit records and 11 check results every 30 seconds over TLS 1.2 with a pinned receiver certificate. It reads up to 250 matching entries per query from the last 24 hours, not all Windows records. Unavailable sources are marked. The agent does not send document contents or the desktop folder watcher. A failed delivery queues up to 3,200 recent records for retry. A receipt indicates validation and handoff to the UI, not permanent archival.
+5. Minimize the agent or use **Minimize to tray** on the main PC. Closing stops the respective process. After reopening, start the receiver and press Start on previously paired agents. A device turns stale after 95 seconds without a receipt. Select an agent label to filter the timeline.
+6. **Enable history** in Agents to keep up to 12,000 recent local and received events combined. Demo and imported sessions are excluded. History is batched, so an abrupt exit can lose recent changes. The Disable and erase action clears disk history only. Device keys, the retry queue and optional history use Windows DPAPI for the current account under `%LOCALAPPDATA%\OlympusBlindSpot\Private`. Uninstallation leaves this data in place. Unpair on the workstation and revoke on the main PC before retiring it. Protect user accounts and exported files.
+7. The initial receiver certificate lasts two years. To reset trust after expiry, close both apps, archive any needed history and retire the old identity and membership files together. New invitations will be needed. The connection proves possession of an invitation, not event authenticity or attribution. Check workstation clocks and keep original logs.
+
 ## Collect a snapshot on another PC
 
 Run `Snapshot.exe` to select a **new** local JSON file. This separate collector needs .NET Framework 4.8 but no WebView2. From a command prompt use `Snapshot.exe report.json 7` for a seven-day window. It never overwrites existing files. The viewer accepts its output via **Import JSON**.
 
 ## Handling sensitive records
 
-No server, user account, API key or internet connection is required by the app after dependencies are installed. The embedded view uses a per-user WebView2 profile. The collector selects event fields and paths, not file contents or process command lines. Exported names, addresses and paths can be sensitive. Keep the unencrypted snapshots and reports in access-controlled storage. Never post them to public issues.
+No dedicated server, cloud account or external API is required. Receiving is opt-in on the administrator PC. The embedded view uses a per-user WebView2 profile. The collector selects event fields and paths, not file contents or process command lines. Exported names, addresses and paths can be sensitive. Keep the unencrypted snapshots and reports in access-controlled storage. Never post them to public issues.
 
 Snapshots contain normalized rows, not original EVTX files. The SHA-256 checksum detects accidental changes. Anyone who edits the payload can recompute it. Preserve original logs separately. The UI holds 12,000 records per session and accepts up to 32 MiB per import. Delay, filtered records, missing permissions, clock skew, path truncation and watcher overflow can affect results. This alpha is for evaluation and does not replace endpoint protection.
 

@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Runtime.Serialization.Json;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Olympus {
+    public sealed class Invitation {
+        public string address,label,pin,key;
+        public int version;
+        internal IPAddress Validate() {
+            IPAddress ip;
+            if(version!=1 || !Lan.Label(label) || !IPAddress.TryParse(address,out ip) ||
+               address!=ip.ToString() || !Lan.Private(ip) || !Lan.Hex(pin) || !Lan.Hex(key))
+                throw new InvalidDataException();
+            return ip;
+        }
+    }
+    public sealed class Membership {
+        public string label,hash;
+    }
+
+    internal static class Lan {
+        internal const int Port=47731;
+        internal const int Max=6*1024*1024;
+        internal static bool Label(string v) {
+            return v!=null && Regex.IsMatch(v,@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,31}\z");
+        }
+        internal static bool Hex(string v) {
+            return v!=null && Regex.IsMatch(v,@"\A[A-F0-9]{64}\z");
+        }
+        internal static bool Private(IPAddress ip) {
+            var b=ip.GetAddressBytes();
+            return b.Length==4 && (b[0]==10 || (b[0]==192 && b[1]==168) ||
+                (b[0]==172 && b[1]>=16 && b[1]<=31));
+        }
+        internal static string[] Addresses() {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n=>n.OperationalStatus==OperationalStatus.Up)
+                .SelectMany(n=>n.GetIPProperties().UnicastAddresses)
+                .Select(a=>a.Address).Where(Private).Select(a=>a.ToString()).Distinct().ToArray();
+        }
+        internal static byte[] Encode<T>(T value) {
+            using(var s=new MemoryStream()) {
+                new DataContractJsonSerializer(typeof(T)).WriteObject(s,value);
+                return s.ToArray();
+            }
+        }
+        internal static T Decode<T>(byte[] bytes) {
+            using(var s=new MemoryStream(bytes,false))
+                return (T)new DataContractJsonSerializer(typeof(T),new DataContractJsonSerializerSettings{
+                    MaxItemsInObjectGraph=60000
+                }).ReadObject(s);
+        }
+        internal static string Digest(byte[] data) {
+            using(var hash=SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(data)).Replace("-","");
+        }
+        internal static string NewKey() {
+            byte[] b=new byte[32];
+            using(var rng=RandomNumberGenerator.Create()) rng.GetBytes(b);
+            return BitConverter.ToString(b).Replace("-","");
+        }
+        internal static string KeyHash(string key) {return Digest(Encoding.ASCII.GetBytes(key));}
+        static byte[] Exact(Stream stream,int size) {
+            byte[] data=new byte[size];
+            for(int at=0;at<size;) {
+                int n=stream.Read(data,at,size-at);
+                if(n==0) throw new EndOfStreamException();
+                at+=n;
+            }
+            return data;
+        }
+        internal static byte[] Frame(Stream stream) {
+            int n=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(Exact(stream,4),0));
+            if(n<=0 || n>Max) throw new InvalidDataException();
+            return Exact(stream,n);
+        }
+        internal static string ReadHash(Stream stream) {
+            string key=Encoding.ASCII.GetString(Exact(stream,64));
+            if(!Hex(key)) throw new InvalidDataException();
+            return KeyHash(key);
+        }
+        static readonly HashSet<string> Types=new HashSet<string>(
+            "failed remote networkLogin login process access usb account cleared protection restored threat action connection file start stop service changed created deleted renamed".Split(' '));
+        static readonly HashSet<string> Sources=new HashSet<string>(
+            "login failed account process access usb protection start connection file".Split(' '));
+        static bool ValidTime(string text, DateTime now) {
+            DateTime time;
+            return text!=null && DateTime.TryParseExact(text,new[]{"yyyy-MM-ddTHH:mm:ss.fff'Z'","yyyy-MM-ddTHH:mm:ss.fffffff'Z'"},
+                CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time)
+                && time<=now.AddMinutes(5);
+        }
+        // The authorized slot determines the name. A client cannot choose another device's name.
+        internal static Snapshot Validate(Snapshot s,string label) {
+            var now=DateTime.UtcNow;
+            if(!Label(label)||s==null||!ValidTime(s.at,now)||s.rows==null||s.rows.Count>3262||
+                s.checks==null||s.checks.Count!=11)throw new InvalidDataException();
+            s.host=label;
+            foreach(var c in s.checks) {
+                if(c==null||!Sources.Contains(c.group)||String.IsNullOrWhiteSpace(c.channel)||c.channel.Length>100||
+                    !new[]{"ok","limited","missing","denied","error"}.Contains(c.status)||
+                    c.count<0||c.count>250||c.skipped<0||c.skipped>250||
+                    (c.oldest!=""&&!ValidTime(c.oldest,now))) throw new InvalidDataException();
+            }
+            foreach(var r in s.rows) {
+                if(r==null||!Types.Contains(r.kind)||!ValidTime(r.time,now)||r.code<0||r.code>65535||
+                    String.IsNullOrWhiteSpace(r.channel)||
+                    new[]{r.channel,r.account,r.source,r.dest,r.record,r.detail}.Any(v=>v==null||v.Length>384))
+                    throw new InvalidDataException();
+                r.host=label;
+            }
+            return s;
+        }
+        internal static void Upload(Invitation invite,Snapshot s,CancellationToken token) {
+            UploadTo(invite.Validate(),Port,invite,s,token);
+        }
+        // Explicit destination overload is used by loopback integration tests only.
+        internal static void UploadTo(IPAddress ip,int port,Invitation invite,Snapshot s,CancellationToken token) {
+            token.ThrowIfCancellationRequested();
+            byte[] data=Encode(s);
+            if(data.Length>Max)throw new InvalidDataException();
+            using(var tcp=new TcpClient(AddressFamily.InterNetwork))
+            using(token.Register(tcp.Close))
+            using(var timeout=new Timer(_=>tcp.Close(),null,18000,Timeout.Infinite)) {
+                tcp.Connect(ip,port);
+                using(var tls=new SslStream(tcp.GetStream(),false,(sender,cert,chain,errors)=>{
+                    if(cert==null||Digest(cert.GetRawCertData())!=invite.pin)return false;
+                    using(var remote=new X509Certificate2(cert)) {
+                        return remote.NotBefore.ToUniversalTime()<=DateTime.UtcNow &&
+                            remote.NotAfter.ToUniversalTime()>DateTime.UtcNow;
+                    }
+                })) {
+                    tls.AuthenticateAsClient("olympus.local",null,SslProtocols.Tls12,false);
+                    token.ThrowIfCancellationRequested();
+                    tls.Write(Encoding.ASCII.GetBytes(invite.key),0,64);
+                    if(tls.ReadByte()!=1) throw new UnauthorizedAccessException();
+                    tls.Write(BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length)),0,4);
+                    tls.Write(data,0,data.Length);
+                    if(tls.ReadByte()!=2)throw new InvalidDataException();
+                }
+            }
+        }
+    }
+
+    internal sealed class Hub:IDisposable {
+        readonly LocalStore store;
+        readonly object gate=new object();
+        readonly List<Membership> members;
+        readonly SemaphoreSlim slots=new SemaphoreSlim(12,12);
+        readonly Dictionary<string,DateTime> accepted=new Dictionary<string,DateTime>();
+        readonly CancellationTokenSource stopped=new CancellationTokenSource();
+        readonly X509Certificate2 identity;
+        readonly Action<Snapshot> receive;
+        TcpListener listener;
+        internal string Pin {get {return Lan.Digest(identity.RawData);} }
+        internal int ActivePort {get {return ((IPEndPoint)listener.LocalEndpoint).Port;}}
+        internal string[] Labels {get{lock(gate)return members.Select(m=>m.label).ToArray();}}
+        internal Hub(LocalStore store,Action<Snapshot> receive) {
+            this.store=store; this.receive=receive;
+            var existing=store.Read("members");
+            members=existing==null?new List<Membership>():Lan.Decode<List<Membership>>(existing);
+            byte[] pfx=store.Read("identity");
+            if(pfx==null) {
+                using(var rsa=new RSACng(2048)) {
+                    var request=new CertificateRequest("CN=olympus.local",rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+                    request.CertificateExtensions.Add(new X509KeyUsageExtension(
+                        X509KeyUsageFlags.DigitalSignature|X509KeyUsageFlags.KeyEncipherment,true));
+                    using(var cert=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddYears(2)))
+                        pfx=cert.Export(X509ContentType.Pfx);
+                }
+                store.Write("identity",pfx);
+            }
+            identity=new X509Certificate2(pfx,"",X509KeyStorageFlags.UserKeySet);
+            Array.Clear(pfx,0,pfx.Length);
+            if(identity.NotAfter<=DateTime.Now)throw new InvalidOperationException("Expired identity");
+        }
+        internal Invitation Invite(string label,string address) {
+            var inv=new Invitation{version=1,address=address,label=label,key=Lan.NewKey(),pin=Pin};
+            inv.Validate();
+            lock(gate) {
+                if(members.Any(m=>String.Equals(m.label,label,StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException();
+                var member=new Membership{label=label,hash=Lan.KeyHash(inv.key)};
+                members.Add(member);
+                try { store.Write("members",Lan.Encode(members)); }
+                catch { members.Remove(member);throw; }
+            }
+            return inv;
+        }
+        internal void Revoke(string label) {
+            lock(gate) {
+                var old=members.Single(m=>m.label==label);
+                members.Remove(old);
+                try {store.Write("members",Lan.Encode(members));}
+                catch {members.Add(old);throw;}
+            }
+        }
+        internal void Start(IPAddress ip,int port) {
+            if(!Lan.Private(ip)&&!IPAddress.IsLoopback(ip)) throw new InvalidDataException();
+            listener=new TcpListener(ip,port);
+            listener.ExclusiveAddressUse=true;
+            listener.Start(16);
+            Task.Run((Func<Task>)Accept);
+        }
+        async Task Accept() {
+            while(!stopped.IsCancellationRequested) {
+                try {
+                    var tcp=await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    var remote=((IPEndPoint)tcp.Client.RemoteEndPoint).Address;
+                    if((!Lan.Private(remote)&&!IPAddress.IsLoopback(remote))||!slots.Wait(0)){tcp.Close();continue;}
+                    Dispatch(tcp);
+                } catch(Exception) {
+                    if(stopped.IsCancellationRequested)return;
+                    await Task.Delay(500).ConfigureAwait(false);
+                }
+            }
+        }
+        void Dispatch(TcpClient client) {
+            Task.Run(()=>{
+                try {
+                    using(client)
+                    using(stopped.Token.Register(client.Close))
+                    using(var timeout=new Timer(_=>client.Close(),null,15000,Timeout.Infinite))
+                    using(var tls=new SslStream(client.GetStream(),false)) {
+                        tls.AuthenticateAsServer(identity,false,SslProtocols.Tls12,false);
+                        string hash=Lan.ReadHash(tls);
+                        Membership member;
+                        lock(gate) {
+                            member=members.FirstOrDefault(m=>m.hash==hash);
+                            if(member==null)return;
+                            DateTime last;
+                            if(accepted.TryGetValue(hash,out last)&&(DateTime.UtcNow-last).TotalSeconds<10)return;
+                            accepted[hash]=DateTime.UtcNow;
+                        }
+                        tls.WriteByte(1);
+                        var snap=Lan.Validate(Lan.Decode<Snapshot>(Lan.Frame(tls)),member.label);
+                        lock(gate) {
+                            if(stopped.IsCancellationRequested||!members.Contains(member))return;
+                            receive(snap);
+                        }
+                        tls.WriteByte(2);
+                    }
+                } catch(Exception) { /* A malformed or interrupted connection affects this peer only. */ }
+                finally { slots.Release(); }
+            });
+        }
+        public void Dispose() {
+            stopped.Cancel();
+            if(listener!=null)listener.Stop();
+            identity.Dispose();
+        }
+    }
+}

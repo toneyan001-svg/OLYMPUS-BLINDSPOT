@@ -1,0 +1,67 @@
+'use strict';
+let team={address:'',devices:[],pin:'',ips:[],keep:false};
+let selectedIp='',draft='',historyProblem=false;
+function agentStatus(device){
+  if(!device.last)return 'waiting';
+  return Date.now()-Date.parse(device.last)<95000?'online':'stale';
+}
+function agentPanel(){
+  const active=!!team.address;
+  const machine=active?'<span class="chip good">'+esc(team.address)+':47731</span>':
+    team.ips.length?'<select aria-label="IP" id="team-ip">'+team.ips.map(ip=>'<option '+(ip===selectedIp?'selected':'')+'>'+esc(ip)+'</option>').join('')+'</select>':'';
+  const title=active?t('receiving'):t('stopped');
+  const start=active?btn('stopReceiver',t('teamStop')):team.ips.length?btn('listen',t('teamStart'),'primary'):'';
+  const first='<div class="panel pad stack"><div class="row spread"><h2>'+t('mainPc')+'</h2><span class="chip '+(active?'good':'')+'">'+title+'</span></div><p class="muted">'+t(team.ips.length?'selectIP':'noIP')+'</p><div class="row">'+machine+start+btn('refresh',t('refresh'))+btn('tray',t('toTray'))+'</div>'+
+    (active?'<div class="muted break">TLS · SHA-256 &nbsp; <code>'+esc(team.pin)+'</code></div>':'')+'</div>';
+  const invite=active?'<div class="panel pad stack"><h2>'+t('invite')+'</h2><p class="muted">'+t('inviteText')+'</p><div class="row"><input id="team-label" autocomplete="off" maxlength="32" placeholder="PC-01" aria-label="'+t('teamLabel')+'" value="'+esc(draft)+'">'+btn('invite',t('invite'),'primary')+'</div><p class="muted">'+t('instructions')+'</p></div>':'';
+  const list=team.devices.map(device=>{
+    const status=agentStatus(device),name=esc(device.label);
+    return '<tr><td><button class="flat" data-peer="'+name+'">'+name+'</button></td><td><span class="chip '+(status==='online'?'good':status==='stale'?'bad':'')+'">'+t(status)+'</span></td><td>'+stamp(device.last)+'</td><td><button data-remove="'+name+'">'+t('revoke')+'</button></td></tr>';
+  }).join('');
+  const devices=active?'<div class="panel">'+head(t('agents')+' · '+team.devices.length,'TCP 47731')+(list?'<table><thead><tr><th>'+t('teamLabel')+'</th><th>'+t('status')+'</th><th>'+t('lastSeen')+' UTC</th><th></th></tr></thead><tbody>'+list+'</tbody></table>':emptyView('noPeers'))+'</div>':'';
+  const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
+  return first+invite+devices+history;
+}
+function persist(){
+  if(team.keep && !historyProblem && sessions.local.hosts.length)
+    send('store:'+JSON.stringify({format:'olympus-v1',demo:false,...sessions.local}));
+}
+function handleTeam(msg){
+  if(msg.type==='team'){
+    const justEnabled=msg.keep&&!team.keep;
+    team=msg;
+    if(!team.keep)historyProblem=false;
+    if(justEnabled)persist();
+    if(team.devices.some(d=>d.label===draft))draft='';
+    if(!team.ips.includes(selectedIp))selectedIp=team.ips[0]||'';
+  }else if(msg.type==='restore'){
+    try{sessions.local=Model.parse(JSON.parse(msg.payload));}
+    catch{historyProblem=true;}
+  }else if(msg.type==='historyFailure')historyProblem=true;
+  else if(msg.type==='teamFailure'){toast(t('teamFailure'));return true;}
+  else return false;
+  if(mode==='local')render();
+  return true;
+}
+function teamAction(d){
+  if(!native||mode!=='local')return;
+  if(d.remove && window.confirm(t('revokeText')))send('team:remove:'+d.remove);
+  if(d.peer){
+    if(!session().hosts.some(h=>h.host===d.peer)){toast(t('waiting'));return;}
+    reset();host=d.peer;go('overview');
+  }
+  switch(d.action){
+    case 'listen':send('team:on:'+$('team-ip').value);break;
+    case 'stopReceiver':send('team:off');break;
+    case 'invite':
+      if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(draft)||team.devices.some(d=>d.label.toLowerCase()===draft.toLowerCase())){toast(t('invalidAgent'));break;}
+      send('team:add:'+draft);break;
+    case 'remember':send('team:remember');break;
+    case 'forget':if(window.confirm(t('forgetText')))send('team:forget');break;
+    case 'refresh':send('team:refresh');break;
+    case 'tray':send('team:hide');break;
+  }
+}
+document.addEventListener('input',e=>{if(e.target.id==='team-label')draft=e.target.value;});
+document.addEventListener('change',e=>{if(e.target.id==='team-ip')selectedIp=e.target.value;});
+setInterval(()=>{if(page==='agents'&&!$('detail').open&&document.activeElement?.tagName!=='SELECT')render();},15000);

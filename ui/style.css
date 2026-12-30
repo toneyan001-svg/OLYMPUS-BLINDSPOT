@@ -53,3 +53,5 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 @media(max-width:970px){.card .icon{display:none}.split{display:block}.filters{gap:6px}#stats{gap:8px}#fresh{display:none}}
 @media(max-width:760px){aside{position:static;width:auto;padding:10px}.brand{margin:5px}nav{display:flex;overflow:auto}nav button{white-space:nowrap}nav small,.foot{display:none}main{margin-left:0}#stats{grid-template-columns:1fr 1fr}.filters{flex-wrap:wrap}.edge{gap:5px;padding:8px}.panel{overflow:auto}header,section{padding:10px}}
 @media print{aside,header,.filters,#titlebar button,#period,#timeline,.flat,#toast{display:none!important}main{margin:0}.panel{break-inside:avoid}body{background:white;color:#111}.panel,.card{background:white}*{color:#111!important}}
+.brand{font-size:16px;letter-spacing:1px;gap:8px}.brand small{letter-spacing:2px;font-size:10px}
+@media(max-width:1150px){.brand{font-size:14px;letter-spacing:.7px}.brand svg{width:34px}.brand small{font-size:9px}}

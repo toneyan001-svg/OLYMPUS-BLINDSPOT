@@ -24,13 +24,15 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Drawing.dll',
   '/r:System.Windows.Forms.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll','/r:build\app\Microsoft.Web.WebView2.Core.dll',
   '/r:build\app\Microsoft.Web.WebView2.WinForms.dll','/resource:build\app\Viewer.html,index.html',
-  'src\Collector.cs','src\Desktop.cs','src\Events.cs')
-& $csc /target:winexe /win32icon:build\olympus.ico /out:build\app\Olympus.exe @common
+  '/r:System.Security.dll','/r:System.Runtime.Serialization.dll','src\LocalStore.cs','src\Lan.cs','src\TeamDesktop.cs','src\Collector.cs','src\Desktop.cs','src\Events.cs')
+& $csc /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpot.exe @common
 Check-Result
 & $csc /nologo /platform:x64 /optimize+ /target:exe /win32icon:build\olympus.ico /out:build\app\Snapshot.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\SnapshotTool.cs
 Check-Result
+& $csc /nologo /platform:x64 /optimize+ /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpotAgent.exe /r:System.Security.dll /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\LocalStore.cs src\Lan.cs src\Agent.cs
+Check-Result
 if ($Test) {
-    $snapshot = Join-Path $env:TEMP ("Olympus-" + [Guid]::NewGuid() + ".json")
+    $snapshot = Join-Path $env:TEMP ("BlindSpot-" + [Guid]::NewGuid() + ".json")
     try {
         & .\build\app\Snapshot.exe $snapshot
         Check-Result
@@ -43,7 +45,7 @@ if ($Test) {
     Check-Result
     & .\build\parser.exe
     Check-Result
-    & $csc /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common tests\Windows.cs
+    & $csc /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common tests\Windows.cs tests\Team.cs
     Check-Result
     try {
         & .\build\app\Smoke.exe

@@ -12,12 +12,12 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("OLYMPUS BLINDSPOT")]
+[assembly: AssemblyTitle("BLINDSPOT")]
 [assembly: AssemblyCompany("OLYMPUS.AM")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 namespace Olympus {
-    sealed class Desktop:Form {
+    sealed partial class Desktop:Form {
         readonly WebView2 view=new WebView2{Dock=DockStyle.Fill,DefaultBackgroundColor=Color.FromArgb(12,17,26)};
         readonly Timer flush=new Timer{Interval=1200};
         readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=32*1024*1024};
@@ -28,7 +28,7 @@ namespace Olympus {
         long sequence;
         const string Ui="https://olympus.invalid/index.html";
         internal Action<string> Diagnostic=delegate {};
-        const string Title="OLYMPUS BLINDSPOT   •   OLYMPUS.AM";
+        const string Title="BLINDSPOT   •   OLYMPUS.AM";
         [STAThread]
         static void Main() {
             Application.EnableVisualStyles();
@@ -42,7 +42,8 @@ namespace Olympus {
             Controls.Add(view);
             Shown+=Initialize;
             flush.Tick+=(s,e)=>Flush();
-            FormClosing+=(s,e)=>{flush.Stop(); StopWatcher();};
+            SetupTeam();
+            FormClosing+=(s,e)=>{flush.Stop(); StopWatcher(); CloseTeam();};
         }
 
         async void Initialize(object sender,EventArgs e) {
@@ -83,7 +84,7 @@ namespace Olympus {
                 flush.Start();
             } catch(Exception ex) {
                 Diagnostic("Initialization error "+ex.GetType().Name);
-                MessageBox.Show("Cannot start OLYMPUS. Check Microsoft Edge WebView2 Runtime (x64).\r\n"+
+                MessageBox.Show("Cannot start BLINDSPOT. Check Microsoft Edge WebView2 Runtime (x64).\r\n"+
                     "Проверьте наличие Microsoft Edge WebView2 Runtime.\r\n"+ex.Message,Title);
                 Close();
             }
@@ -97,6 +98,7 @@ namespace Olympus {
         async void Receive(string message) {
             if(IsDisposed||Disposing||message==null) return;
             try {
+                if(TeamRequest(message)) return;
                 if(message=="scan1"||message=="scan7") {
                     if(scanning) return;
                     scanning=true;
@@ -127,7 +129,7 @@ namespace Olympus {
                     else if(message.StartsWith("json:",StringComparison.Ordinal)||message.StartsWith("html:",StringComparison.Ordinal)) {
                         if(message.Length>32*1024*1024) throw new InvalidDataException();
                         string ext=message.Substring(0,4);
-                        using(var save=new SaveFileDialog{FileName="Olympus-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"."+ext,
+                        using(var save=new SaveFileDialog{FileName="BlindSpot-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"."+ext,
                             Filter=ext.ToUpperInvariant()+"|*."+ext, AddExtension=true,DefaultExt=ext,RestoreDirectory=true}) {
                             if(save.ShowDialog(this)!=DialogResult.OK) return;
                             if(!String.Equals(Path.GetExtension(save.FileName),"."+ext,StringComparison.OrdinalIgnoreCase))
@@ -141,7 +143,7 @@ namespace Olympus {
         }
 
         void Watch() {
-            using(var picker=new FolderBrowserDialog{Description="OLYMPUS • Local folder / Локальная папка",ShowNewFolderButton=false}) {
+            using(var picker=new FolderBrowserDialog{Description="BLINDSPOT • Local folder / Локальная папка",ShowNewFolderButton=false}) {
                 if(picker.ShowDialog(this)!=DialogResult.OK) return;
                 var path=picker.SelectedPath;
                 if(path.StartsWith(@"\\")||new DriveInfo(Path.GetPathRoot(path)).DriveType==DriveType.Network)

@@ -1,21 +1,21 @@
 Unicode true
 !include "MUI2.nsh"
-Name "OLYMPUS BLINDSPOT"
-OutFile "..\build\Olympus-BlindSpot-0.1.0-Setup.exe"
+Name "BLINDSPOT"
+OutFile "..\build\BlindSpot-0.2.0-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OlympusBlindSpot"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.1.0.0"
-VIAddVersionKey "ProductName" "OLYMPUS BLINDSPOT"
-VIAddVersionKey "FileDescription" "OLYMPUS BLINDSPOT x64 Setup"
-VIAddVersionKey "FileVersion" "0.1.0"
+VIProductVersion "0.2.0.0"
+VIAddVersionKey "ProductName" "BLINDSPOT"
+VIAddVersionKey "FileDescription" "BLINDSPOT x64 Setup"
+VIAddVersionKey "FileVersion" "0.2.0"
 VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
 !define MUI_ICON "..\build\olympus.ico"
 !define MUI_UNICON "..\build\olympus.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\Olympus.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\BlindSpot.exe"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -35,7 +35,14 @@ FunctionEnd
 Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "..\build\app\Olympus.exe"
+  ReadRegStr $0 HKCU "${KEY}" "DisplayVersion"
+  ${If} $0 == "0.1.0"
+    Delete "$INSTDIR\Olympus.exe"
+    Delete "$SMPROGRAMS\OLYMPUS BLINDSPOT.lnk"
+    Delete "$DESKTOP\OLYMPUS BLINDSPOT.lnk"
+  ${EndIf}
+  File "..\build\app\BlindSpot.exe"
+  File "..\build\app\BlindSpotAgent.exe"
   File "..\build\app\Snapshot.exe"
   File "..\build\app\Microsoft.Web.WebView2.Core.dll"
   File "..\build\app\Microsoft.Web.WebView2.WinForms.dll"
@@ -44,22 +51,25 @@ Section
   File "..\build\app\WebView2-NOTICE.txt"
   File "..\build\app\Viewer.html"
   File "..\build\app\START.txt"
-  CreateShortcut "$SMPROGRAMS\OLYMPUS BLINDSPOT.lnk" "$INSTDIR\Olympus.exe"
-  CreateShortcut "$DESKTOP\OLYMPUS BLINDSPOT.lnk" "$INSTDIR\Olympus.exe"
+  CreateShortcut "$SMPROGRAMS\BLINDSPOT Agent.lnk" "$INSTDIR\BlindSpotAgent.exe"
+  CreateShortcut "$SMPROGRAMS\BLINDSPOT.lnk" "$INSTDIR\BlindSpot.exe"
+  CreateShortcut "$DESKTOP\BLINDSPOT.lnk" "$INSTDIR\BlindSpot.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${KEY}" "DisplayName" "OLYMPUS BLINDSPOT"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "BLINDSPOT"
   WriteRegStr HKCU "${KEY}" "Publisher" "OLYMPUS.AM"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.1.0"
-  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Olympus.exe"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.0"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\BlindSpot.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current
-  Delete "$SMPROGRAMS\OLYMPUS BLINDSPOT.lnk"
-  Delete "$DESKTOP\OLYMPUS BLINDSPOT.lnk"
-  Delete "$INSTDIR\Olympus.exe"
+  Delete "$SMPROGRAMS\BLINDSPOT.lnk"
+  Delete "$DESKTOP\BLINDSPOT.lnk"
+  Delete "$INSTDIR\BlindSpot.exe"
+  Delete "$INSTDIR\BlindSpotAgent.exe"
+  Delete "$SMPROGRAMS\BLINDSPOT Agent.lnk"
   Delete "$INSTDIR\Snapshot.exe"
   Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
   Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"

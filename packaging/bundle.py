@@ -4,7 +4,7 @@ import sys
 
 base=Path(__file__).resolve().parents[1]/'ui'
 page=(base/'index.html').read_text(encoding='utf-8')
-for token,path in [('STYLE','style.css'),('MODEL','model.js'),('I18N','i18n.js'),('APP','app.js')]:
+for token,path in [('STYLE','style.css'),('MODEL','model.js'),('I18N','i18n.js'),('AGENTS','agents.js'),('APP','app.js')]:
     body=(base/path).read_text(encoding='utf-8')
     assert '</script' not in body.lower()
     page=page.replace('/*'+token+'*/',body)
