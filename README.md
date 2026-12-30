@@ -3,11 +3,42 @@
 **See the unseen. Reconstruct the attack.**  
 A project by **OLYMPUS.AM**
 
-If someone signed in remotely last night, what can your Windows logs actually prove? BlindSpot will check which evidence is available. BlackBox will keep a local history so administrators can revisit the incident and explain what happened.
+**0.1.0 alpha • Windows x64 • Russian / English / Armenian**
 
-## Try the early prototype
+If someone signed in remotely last night, what do your logs actually show? BlindSpot checks which sources are readable. BlackBox lets you replay the records, open the evidence behind each lead and review several machines together without a hosted server.
 
-Only the command-line replay prototype is available. It does not monitor your machine, read Windows logs or provide live protection. No installer yet.
+## Windows desktop
+
+Build from source below or extract a complete portable package. Run `Olympus.exe` as a standard user on an authorized PC. Windows 10/11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) are the initial targets. A graphical desktop is required. Windows Server compatibility has not been established.
+
+1. The first scan reads up to 250 recent matching records per query in the past 24 hours. Choose seven days to extend the window. The current session retains earlier records. Closing the app clears the in-memory timeline.
+2. **Blind spots** shows 11 query results across Security, System, Defender and optional Sysmon. Missing, denied, partial and zero-record results differ. The oldest timestamp describes the entire channel. Neither that timestamp nor a successful read proves complete coverage.
+3. **Every 30s** repeats scans while open. **Files & USB** can watch one chosen local folder and its subfolders. USB recognition depends on audit event 6416. There is no background service, automatic network enrollment or blocking.
+4. In **Investigation**, inspect the records for a remote login following a failed attempt within ten minutes on the same machine, account and address. Additional signals include a cleared Security log, Defender detections and real-time protection being disabled. Changes to 20 distinct watched paths in 30 seconds prompt a review. Backup or sync jobs can also cause bursts.
+5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
+6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
+
+## Handling sensitive records
+
+No server, user account, API key or internet connection is required by the app after dependencies are installed. The embedded view uses a per-user WebView2 profile. The collector selects event fields and paths, not file contents or process command lines. Exported names, addresses and paths can be sensitive. Keep the unencrypted snapshots and reports in access-controlled storage. Never post them to public issues.
+
+Snapshots contain normalized rows, not original EVTX files. The SHA-256 checksum detects accidental changes. Anyone who edits the payload can recompute it. Preserve original logs separately. The UI holds 12,000 records per session and accepts up to 32 MiB per import. Delay, filtered records, missing permissions, clock skew, path truncation and watcher overflow can affect results. This alpha is for evaluation and does not replace endpoint protection.
+
+## Build and test
+
+In Windows PowerShell at the repository root with Python 3 installed, run the following. The script verifies a pinned WebView2 SDK archive before extraction. For the optional setup build install NSIS 3 first.
+
+```powershell
+.\packaging\build.ps1 -Test
+.\packaging\build.ps1 -Setup
+node --test tests/model.test.js
+```
+
+The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. No signing certificate or open-source license is included. Third-party WebView2 notices are bundled with the application.
+
+## Original Python replay example
+
+The separate command-line tool uses a smaller seven-event sample and its own JSON format.
 
 Run from the repository directory with Python 3.9+ and no extra packages.
 
@@ -30,9 +61,9 @@ For local test data, run `python replay.py --input events.json` with a UTF-8 arr
 
 Only `failed` and `remote` participate in the current rule. Other kinds appear on the timeline. Missing source addresses prevent a match. Record numbers refer to input order. Use small, trusted test files. Never post real incident data or credentials in public issues.
 
-## Product requirements
+## Target capabilities and roadmap
 
-One free, open-source application for Windows and Windows Server. No mandatory registration, cloud services, paid APIs or artificial device limits. Planned interface languages are English, Russian and Armenian. An open-source license has yet to be selected.
+The goal is one free, open-source application for Windows and Windows Server. No mandatory registration, cloud services, paid APIs or artificial device limits. An open-source license has yet to be selected.
 
 | Planned module | What administrators should be able to do |
 | --- | --- |
@@ -49,7 +80,7 @@ One free, open-source application for Windows and Windows Server. No mandatory r
 | Smart Investigation | Correlate records, propose initial access hypotheses, cite supporting evidence and identify unanswered questions. |
 | Report Center | Generate plain-language HTML and PDF reports with affected hosts, facts, hypotheses, unknowns and next actions. |
 
-## Proposed architecture
+## Future multi-PC architecture
 
 A lightweight Windows service reads authorized event sources, including optional Sysmon logs. It keeps a bounded local queue during outages. One administrator PC runs the console and stores events locally. A single PC can perform both roles. No dedicated external server is required.
 

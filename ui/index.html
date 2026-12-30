@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>OLYMPUS BLINDSPOT</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><svg width="42" height="42" viewBox="0 0 48 48"><path fill="#63efd3" d="M24 2 47 42H37L24 19 11 42H1Z"/><path fill="#63efd3" d="M24 26 33 42H15Z"/></svg><div>OLYMPUS<small>BLINDSPOT</small></div></div>
+  <nav id="nav"></nav>
+  <div class="foot"><div id="offline"></div><div class="muted">OLYMPUS.AM &nbsp; / &nbsp; v0.1 α</div></div>
+</aside>
+<main>
+  <header>
+    <div class="row"><span id="mode"></span><span class="muted" id="fresh"></span></div>
+    <div class="row">
+      <button id="switch"></button>
+      <button id="open"></button><input type="file" id="input" accept=".json" multiple hidden>
+      <select id="lang" aria-label="Language"><option value="ru">Русский</option><option value="en">English</option><option value="hy">Հայերեն</option></select>
+    </div>
+  </header>
+  <section>
+    <div class="row spread" id="titlebar">
+      <div><h1 id="title"></h1><div id="subtitle" class="muted"></div></div>
+      <div class="row">
+        <select id="period"><option value="1">24 h</option><option value="7">7 d</option></select>
+        <button id="live"></button><button class="primary" id="scan"></button>
+      </div>
+    </div>
+    <div id="banner"></div>
+    <div id="stats"></div>
+    <div class="row filters">
+      <select id="host"></select>
+      <select id="kind"></select>
+      <input id="query" type="search" maxlength="120">
+      <button id="clear"></button>
+    </div>
+    <div id="timeline"></div>
+    <div id="content"></div>
+  </section>
+</main>
+<dialog id="detail"></dialog><div id="toast" role="status" hidden></div>
+<script>/*MODEL*/</script><script>/*I18N*/</script><script>/*APP*/</script>
+</body></html>

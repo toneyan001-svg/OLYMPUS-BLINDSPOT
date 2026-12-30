@@ -1,0 +1,33 @@
+OLYMPUS BLINDSPOT 0.1.0 alpha • OLYMPUS.AM
+
+Windows 10/11 x64 • .NET Framework 4.8 • Microsoft Edge WebView2 Runtime
+https://developer.microsoft.com/microsoft-edge/webview2/
+
+RU
+Распакуйте архив целиком. Откройте Olympus.exe обычным пользователем.
+Проверьте раздел «Слепые зоны». Права на чтение Security могут отсутствовать.
+Кнопка «Каждые 30 с» включает повторный опрос при открытом окне.
+В разделе «Файлы и USB» укажите отдельную локальную папку для наблюдения.
+Экспериментируйте на копиях файлов. Программа не блокирует угрозы.
+Для анализа нескольких ПК выберите «Отчёты» → «Сохранить JSON» на каждом,
+затем «Импорт JSON» и выделите все файлы одновременно на ПК администратора.
+Сохраните нужные данные до закрытия программы. Экспорты не зашифрованы.
+Viewer.html открывает учебный пример и сохранённые снимки без сбора событий.
+
+EN
+Extract all files together. Run Olympus.exe as a standard user.
+See Blind spots for available sources. Security may be unreadable.
+Every 30s polls while open. Files & USB can monitor a selected local test folder.
+To review multiple PCs, save JSON from Reports on each, then select all files in Import JSON.
+Export before closing. Exports are unencrypted. Keep them private.
+Viewer.html opens the simulation and saved snapshots without reading Windows logs.
+This experimental tool does not block attacks.
+
+HY
+Արտահանեք արխիվի բոլոր ֆայլերը։ Բացեք Olympus.exe սովորական օգտատիրոջ իրավունքներով։
+«Կույր գոտիներ» բաժնում ստուգեք մատյանների հասանելիությունը։
+«Ամեն 30 վրկ» կոճակը միացնում է պարբերական ստուգումը, քանի դեռ ծրագիրը բաց է։
+«Ֆայլեր և USB» բաժնում ընտրեք տեղային փորձնական պանակ։
+Մի քանի համակարգչի համար պահեք յուրաքանչյուրի JSON-ը և բոլորը միասին ներմուծեք։
+Պահեք տվյալները մինչ փակելը։ Ֆայլերը գաղտնագրված չեն։ Ծրագիրը չի արգելափակում հարձակումները։
+Viewer.html-ը բացում է օրինակը և պահված տվյալներն առանց մատյաններ կարդալու։

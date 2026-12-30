@@ -1,0 +1,45 @@
+param([switch]$Test, [switch]$Setup)
+$ErrorActionPreference = "Stop"
+Set-Location "$PSScriptRoot\.."
+function Check-Result { if ($LASTEXITCODE -ne 0) { throw "Command exited with $LASTEXITCODE" } }
+New-Item -ItemType Directory -Force -Path build\app | Out-Null
+$version = "1.0.3537.50"
+$zip = "build\webview.zip"
+if (!(Test-Path $zip)) {
+    Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg" -OutFile $zip -UseBasicParsing
+}
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa') {
+    throw "Unexpected WebView2 SDK archive"
+}
+Expand-Archive $zip build\sdk -Force
+Copy-Item build\sdk\lib\net462\Microsoft.Web.WebView2.Core.dll,build\sdk\lib\net462\Microsoft.Web.WebView2.WinForms.dll,build\sdk\build\native\x64\WebView2Loader.dll build\app
+Copy-Item build\sdk\LICENSE.txt build\app\WebView2-LICENSE.txt
+Copy-Item build\sdk\NOTICE.txt build\app\WebView2-NOTICE.txt
+Copy-Item packaging\START.txt build\app
+python packaging\bundle.py build\app\Viewer.html
+Check-Result
+python packaging\icon.py build\olympus.ico
+Check-Result
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Drawing.dll',
+  '/r:System.Windows.Forms.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll','/r:build\app\Microsoft.Web.WebView2.Core.dll',
+  '/r:build\app\Microsoft.Web.WebView2.WinForms.dll','/resource:build\app\Viewer.html,index.html',
+  'src\Collector.cs','src\Desktop.cs','src\Events.cs')
+& $csc /target:winexe /win32icon:build\olympus.ico /out:build\app\Olympus.exe @common
+Check-Result
+if ($Test) {
+    & $csc /nologo /out:build\parser.exe /r:System.Xml.Linq.dll src\Events.cs tests\Parser.cs
+    Check-Result
+    & .\build\parser.exe
+    Check-Result
+    & $csc /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common tests\Windows.cs
+    Check-Result
+    try {
+        & .\build\app\Smoke.exe
+        Check-Result
+    } finally { Remove-Item build\app\Smoke.exe }
+}
+if ($Setup) {
+    & "$([Environment]::GetFolderPath('ProgramFilesX86'))\NSIS\makensis.exe" packaging\setup.nsi
+    Check-Result
+}
