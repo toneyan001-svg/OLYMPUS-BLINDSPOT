@@ -253,7 +253,7 @@ function report(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if(d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray'].includes(d.action))return teamAction(d);
+  if(d.audit||d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray'].includes(d.action))return teamAction(d);
   if('row' in d)return showRow(display[d.row]);
   if('lead' in d)return showLead(leads[d.lead]);
   if('edge' in d)return showRow(edges[d.edge].r);

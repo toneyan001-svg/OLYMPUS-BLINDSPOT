@@ -79,7 +79,8 @@ with sync_playwright() as p:
     page.evaluate("""()=>{
       const now=new Date().toISOString();
       window.teamState={type:'team',address:'192.168.0.10',ips:['192.168.0.10'],pin:'AB',
-        devices:[{label:'PC-42',last:now},{label:'PC-43',last:''},
+        devices:[{label:'PC-42',last:now,audit:{rows:1,gap:true,unavailable:2,limited:1,empty:4,
+          scanned:new Date(Date.now()-121000).toISOString()}},{label:'PC-43',last:''},
           {label:'PC-44',last:new Date(Date.now()-96000).toISOString()}],keep:false};
       receive({data:teamState});
       window.batch={type:'remote',receipt:'t1',snapshot:{...Model.demo().hosts[0],host:'PC-42',
@@ -96,6 +97,19 @@ with sync_playwright() as p:
     el('nav [data-action=agents]').click()
     assert el('button[data-peer]').count()==3
     assert page.evaluate("team.devices.map(agentStatus)")==['online','waiting','stale']
+    assert el('.agent-summary b').all_inner_texts()==['1','1','1']
+    assert el('.agent-list .amber').count()==5
+    assert page.evaluate("agentStatus({last:new Date(Date.now()+60000).toISOString()})")=='stale'
+    assert page.evaluate("agentStatus({last:'invalid'})")=='stale'
+    page.set_viewport_size({'width':900,'height':650})
+    for locale in ('hy','en','ru'):
+        el('#lang').select_option(locale)
+        assert page.evaluate("document.body.scrollWidth<=innerWidth && document.querySelector('.agent-list').scrollWidth<=document.querySelector('.agent-list').parentElement.clientWidth+1")
+        assert page.evaluate("document.querySelector('.agent-list').textContent.includes(t('auditDelay'))")
+    page.set_viewport_size({'width':1350,'height':840})
+    el('[data-audit="PC-42"]').click()
+    assert el('#host').input_value()=='PC-42' and el('#content tbody tr').count()==10
+    el('nav [data-action=agents]').click()
     el('[data-peer="PC-42"]').click()
     assert el('#host').input_value()=='PC-42'
     page.evaluate("receive({data:{...teamState,keep:true}})")

@@ -11,6 +11,7 @@ namespace Olympus {
             internal string label;
             internal TaskCompletionSource<bool> reply;
             internal bool staged;
+            internal Action accepted;
         }
         readonly Dictionary<string,Entry> entries=new Dictionary<string,Entry>();
         readonly Action<string> write;
@@ -37,7 +38,7 @@ namespace Olympus {
             var ids=entries.Where(p=>label==null||p.Value.label==label).Select(p=>p.Key).ToArray();
             foreach(var id in ids)Finish(id,false);
         }
-        internal string Expect(string label,TaskCompletionSource<bool> reply) {
+        internal string Expect(string label,TaskCompletionSource<bool> reply,Action accepted=null) {
             if(Blocked || reply.Task.IsCompleted) {
                 reply.TrySetResult(false);
                 return null;
@@ -45,14 +46,17 @@ namespace Olympus {
             foreach(var id in entries.Where(p=>p.Value.reply.Task.IsCompleted).Select(p=>p.Key).ToArray())
                 entries.Remove(id);
             var key=Guid.NewGuid().ToString("N");
-            entries.Add(key,new Entry{label=label,reply=reply});
+            entries.Add(key,new Entry{label=label,reply=reply,accepted=accepted});
             return key;
         }
         void Finish(string id,bool ok) {
             Entry entry;
             if(!entries.TryGetValue(id,out entry))return;
             entries.Remove(id);
-            if(entry.reply.TrySetResult(ok)&&ok)received(entry.label);
+            if(entry.reply.TrySetResult(ok)&&ok) {
+                if(entry.accepted!=null)entry.accepted();
+                received(entry.label);
+            }
         }
         internal void Reject(string id) {Finish(id,false);}
         internal void Local(string history) {

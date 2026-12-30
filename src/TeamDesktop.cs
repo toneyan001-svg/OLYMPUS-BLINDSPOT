@@ -8,6 +8,22 @@ using System.Windows.Forms;
 
 namespace Olympus {
     sealed partial class Desktop {
+        // Keep only aggregate values for the last confirmed batch. A pending
+        // upload or a failed disk write must never turn a device green.
+        sealed class AuditStats {
+            public string scanned;
+            public int rows,limited,unavailable,empty;
+            public bool gap;
+            internal AuditStats(Snapshot snapshot) {
+                scanned=snapshot.at;rows=snapshot.rows.Count;gap=snapshot.gap;
+                foreach(var c in snapshot.checks) {
+                    if(c.status=="missing"||c.status=="denied"||c.status=="error")unavailable++;
+                    else if(c.status=="limited"||c.skipped>0)limited++;
+                    else if(c.count==0)empty++;
+                }
+            }
+        }
+        readonly Dictionary<string,AuditStats> stats=new Dictionary<string,AuditStats>();
         readonly LocalStore privateStore;
         readonly Dictionary<string,string> seen=new Dictionary<string,string>();
         readonly Timer commitTimer=new Timer{Interval=2500};
@@ -59,7 +75,8 @@ namespace Olympus {
             Send(new{type="team",address,ips=Lan.Addresses(),keep=receipts.Enabled,blocked=receipts.Blocked,
                 pin=hub==null?"":hub.Pin,
                 devices=hub==null?new object[0]:hub.Labels.Select(label=>(object)new {
-                    label,last=seen.ContainsKey(label)?seen[label]:""
+                    label,last=seen.ContainsKey(label)?seen[label]:"",
+                    audit=stats.ContainsKey(label)?stats[label]:null
                 }).ToArray()});
         }
         void Listen(string ip) {
@@ -74,7 +91,9 @@ namespace Olympus {
                     if(closing||hub!=active||!hub.Labels.Contains(snapshot.host)){
                         reply.TrySetResult(false);return;
                     }
-                    var receipt=receipts.Expect(snapshot.host,reply);
+                    var label=snapshot.host;
+                    var summary=new AuditStats(snapshot);
+                    var receipt=receipts.Expect(label,reply,()=>stats[label]=summary);
                     if(receipt==null)return;
                     try { Send(new{type="remote",snapshot,receipt}); }
                     catch(Exception) {receipts.Reject(receipt);}
@@ -140,7 +159,7 @@ namespace Olympus {
                 else if(request.StartsWith("team:on:",StringComparison.Ordinal))Listen(request.Substring(8));
                 else if(request.StartsWith("team:add:",StringComparison.Ordinal))WriteCard(request.Substring(9));
                 else if(request.StartsWith("team:remove:",StringComparison.Ordinal)&&hub!=null) {
-                    string name=request.Substring(12);hub.Revoke(name);receipts.Cancel(name);seen.Remove(name);
+                    string name=request.Substring(12);hub.Revoke(name);receipts.Cancel(name);seen.Remove(name);stats.Remove(name);
                 }
                 TeamState();
             } catch(Exception) {Send(new{type="teamFailure"});}

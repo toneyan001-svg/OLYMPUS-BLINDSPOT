@@ -38,11 +38,12 @@ static class ReceiptsTest {
         Check(book.Flush()&&docs.All(t=>t.Task.IsCompleted&&t.Task.Result),"durable acceptance");
         Check(saved.SequenceEqual(new[]{"up to 9"})&&arrived.Count==11,"one combined write");
         var bad=Request();
-        id=book.Expect("PC-02",bad);
+        bool published=false;
+        id=book.Expect("PC-02",bad,()=>published=true);
         book.Applied(id,"save me");
         diskFull=true;
         Check(!book.Flush()&&bad.Task.IsCompleted&&!bad.Task.Result,"disk failure");
-        Check(arrived.Count==11,"failure does not mark agent online");
+        Check(!published&&arrived.Count==11,"failure does not mark agent online or publish stats");
         diskFull=false;
         Check(book.Flush()&&saved.Last()=="save me","retry writes the checkpoint");
         var revoked=Request();
@@ -57,15 +58,21 @@ static class ReceiptsTest {
         id=book.Expect("stale",stale);
         book.Applied(id,"");
         Check(stale.Task.IsCompleted&&!stale.Task.Result,"memory-only response after enabling disk history");
+        var timeout=Request();
+        id=book.Expect("PC-06",timeout,()=>published=true);
+        book.Applied(id,"timed out");
+        timeout.TrySetResult(false);
+        Check(book.Flush()&&!published&&!timeout.Task.Result&&!arrived.Contains("PC-06"),"expired delivery never publishes");
+        int written=saved.Count;
         var closing=Request();
         id=book.Expect("PC-04",closing);
         book.Applied(id,"new");
         book.Configure(false);
-        Check(closing.Task.IsCompleted&&!closing.Task.Result&&book.Flush()&&saved.Count==2,"disable cancels staged writes");
+        Check(closing.Task.IsCompleted&&!closing.Task.Result&&book.Flush()&&saved.Count==written,"disable cancels staged writes");
         book.Configure(true);book.Block();book.Local("no overwrite");
         var locked=Request();
         Check(book.Expect("PC-05",locked)==null&&locked.Task.IsCompleted&&!locked.Task.Result&&
-            book.Flush()&&saved.Count==2,"unreadable history is not replaced");
+            book.Flush()&&saved.Count==written,"unreadable history is not replaced");
         Console.WriteLine("Receipts: UI merge, ten-way batching, storage error, retry and cancellation passed.");
     }
 }

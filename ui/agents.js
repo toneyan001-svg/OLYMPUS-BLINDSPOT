@@ -3,7 +3,20 @@ let team={address:'',devices:[],pin:'',ips:[],keep:false};
 let selectedIp='',draft='',historyProblem=false;
 function agentStatus(device){
   if(!device.last)return 'waiting';
-  return Date.now()-Date.parse(device.last)<95000?'online':'stale';
+  const age=Date.now()-Date.parse(device.last);
+  return age>=0&&age<95000?'online':'stale';
+}
+function auditStatus(device){
+  const a=device.audit;
+  if(!a||!device.last)return '—';
+  const flags=[];
+  if(a.gap)flags.push(t('batchGap'));
+  if(a.unavailable)flags.push(t('unavailableChecks')+' · '+a.unavailable);
+  if(a.limited)flags.push(t('limited')+' · '+a.limited);
+  if(a.empty)flags.push(t('emptyChecks')+' · '+a.empty);
+  if(Math.abs(Date.parse(device.last)-Date.parse(a.scanned))>120000)flags.push(t('auditDelay'));
+  return '<button class="flat" data-audit="'+esc(device.label)+'">'+t('events')+' · '+a.rows+'</button>'+
+    flags.map(text=>'<small class="amber">'+esc(text)+'</small>').join('');
 }
 function agentPanel(){
   const active=!!team.address;
@@ -14,15 +27,19 @@ function agentPanel(){
   const first='<div class="panel pad stack"><div class="row spread"><h2>'+t('mainPc')+'</h2><span class="chip '+(active?'good':'')+'">'+title+'</span></div><p class="muted">'+t(team.ips.length?'selectIP':'noIP')+'</p><div class="row">'+machine+start+btn('refresh',t('refresh'))+btn('tray',t('toTray'))+'</div>'+
     (active?'<div class="muted break">TLS · SHA-256 &nbsp; <code>'+esc(team.pin)+'</code></div>':'')+'</div>';
   const invite=active?'<div class="panel pad stack"><h2>'+t('invite')+'</h2><p class="muted">'+t('inviteText')+'</p><div class="row"><input id="team-label" autocomplete="off" maxlength="32" placeholder="PC-01" aria-label="'+t('teamLabel')+'" value="'+esc(draft)+'">'+btn('invite',t('invite'),'primary')+'</div><p class="muted">'+t('instructions')+'</p></div>':'';
+  const counts={online:0,stale:0,waiting:0};
   const list=team.devices.map(device=>{
     const status=agentStatus(device),name=esc(device.label);
-    return '<tr><td><button class="flat" data-peer="'+name+'">'+name+'</button></td><td><span class="chip '+(status==='online'?'good':status==='stale'?'bad':'')+'">'+t(status)+'</span></td><td>'+stamp(device.last)+'</td><td><button data-remove="'+name+'">'+t('revoke')+'</button></td></tr>';
+    counts[status]++;
+    return '<tr><td><button class="flat" data-peer="'+name+'">'+name+'</button></td><td><span class="chip '+(status==='online'?'good':status==='stale'?'bad':'')+'">'+t(status)+'</span></td><td>'+stamp(device.last)+'</td><td>'+auditStatus(device)+'</td><td><button data-remove="'+name+'">'+t('revoke')+'</button></td></tr>';
   }).join('');
-  const devices=active?'<div class="panel">'+head(t('agents')+' · '+team.devices.length,'TCP 47731')+(list?'<table><thead><tr><th>'+t('teamLabel')+'</th><th>'+t('status')+'</th><th>'+t('lastSeen')+' UTC</th><th></th></tr></thead><tbody>'+list+'</tbody></table>':emptyView('noPeers'))+'</div>':'';
+  const overview='<div class="agent-summary row">'+['online','stale','waiting'].map(k=>
+    '<span class="'+(k==='online'?'mint':k==='stale'&&counts.stale?'red':'muted')+'">'+t(k)+' <b>'+counts[k]+'</b></span>').join('')+'</div>';
+  const devices=active?'<div class="panel">'+head(t('agents')+' · '+team.devices.length,'TCP 47731')+(list?overview+'<table class="agent-list"><thead><tr><th>'+t('teamLabel')+'</th><th>'+t('status')+'</th><th>'+t('lastSeen')+' UTC</th><th>'+t('lastBatch')+'</th><th></th></tr></thead><tbody>'+list+'</tbody></table><p class="muted pad">'+t('agentNote')+'</p>':emptyView('noPeers'))+'</div>':'';
   const warning=historyProblem?'<p class="amber">'+t(team.blocked?'historyBlocked':'historyFailure')+'</p>'+
     (team.blocked?'':btn('retryHistory',t('retryHistory'))):'';
   const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+warning+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
-  return first+invite+devices+history;
+  return first+(team.devices.length?devices+invite:invite+devices)+history;
 }
 function persist(receipt){
   if(receipt && historyProblem && team.keep) { send('reject:'+receipt);return; }
@@ -53,6 +70,9 @@ function handleTeam(msg){
 function teamAction(d){
   if(!native||mode!=='local')return;
   if(d.remove && window.confirm(t('revokeText')))send('team:remove:'+d.remove);
+  if(d.audit){
+    reset();host=d.audit;go('coverage');return;
+  }
   if(d.peer){
     if(!session().hosts.some(h=>h.host===d.peer)){toast(t('waiting'));return;}
     reset();host=d.peer;go('overview');

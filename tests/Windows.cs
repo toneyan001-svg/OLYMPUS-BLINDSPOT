@@ -12,7 +12,7 @@ using Olympus;
 // listener can be activated through a production invitation or the renderer.
 namespace Olympus {
     sealed partial class Desktop {
-        internal async Task<bool> TestDelivery(Snapshot sample) {
+        internal async Task<bool> TestDelivery(Snapshot sample,string root) {
             StartReceiver(IPAddress.Loopback,0);
             var invitation=hub.Invite("SYNTH-01","192.168.0.10");
             var port=hub.ActivePort;
@@ -24,8 +24,46 @@ namespace Olympus {
             var restored=Encoding.UTF8.GetString(privateStore.Read("history"));
             var visible=await view.CoreWebView2.ExecuteScriptAsync(
                 "sessions.local.rows.filter(r=>r.host==='SYNTH-01'&&r.record==='12').length===1");
-            return visible=="true" && restored.Contains("SYNTH-01") && !restored.Contains(invitation.key) &&
-                seen.ContainsKey("SYNTH-01");
+            if(visible!="true" || !restored.Contains("SYNTH-01") || restored.Contains(invitation.key) ||
+                !seen.ContainsKey("SYNTH-01") || stats["SYNTH-01"].rows!=1 ||
+                stats["SYNTH-01"].empty!=10 || stats["SYNTH-01"].gap)return false;
+            Console.WriteLine("TLS to WebView2 and DPAPI before acknowledgement verified.");
+            var cards=new[]{invitation}.Concat(Enumerable.Range(2,9).Select(i=>
+                hub.Invite("SYNTH-"+i.ToString("00"),"192.168.0.10"))).ToArray();
+            TeamState();
+            // Lock the receiver history so File.Replace fails after a valid UI merge.
+            // Another workstation should retain its queue and have no last success.
+            var token=System.Threading.CancellationToken.None;
+            Func<Invitation,Outbox> agent=card=>new Outbox(new LocalStore(Path.Combine(root,card.label)),card);
+            using(var locked=File.Open(Path.Combine(root,"history"),FileMode.Open,FileAccess.Read,FileShare.None)) {
+                var refused=await Task.Run(()=>agent(cards[1]).Transfer(sample,token,
+                    (a,b,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,b,c)));
+                if(refused.delivered||refused.problem!=DeliveryStage.Confirmation||
+                    agent(cards[1]).Pending()==null||seen.ContainsKey(cards[1].label))return false;
+            }
+            if(await view.CoreWebView2.ExecuteScriptAsync("historyProblem")!="true")return false;
+            TeamRequest("team:retry");
+            Console.WriteLine("Locked receiver history withheld confirmation and preserved the agent queue.");
+            Disconnect();
+            StartReceiver(IPAddress.Loopback,0);
+            TeamState();
+            port=hub.ActivePort;
+            // Ten separately bound queues reconnect together, including both
+            // an already confirmed duplicate and the failed disk checkpoint.
+            using(var start=new System.Threading.Barrier(cards.Length)) {
+                var senders=cards.Select(card=>Task.Factory.StartNew(()=>{
+                    if(!start.SignalAndWait(TimeSpan.FromSeconds(15)))throw new TimeoutException();
+                    var sent=agent(card).Transfer(sample,token,(a,b,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,b,c));
+                    if(!sent.delivered||agent(card).Pending()!=null||agent(card).Last()!=sent.at)
+                        throw new InvalidOperationException("Retry failed at "+sent.problem);
+                },token,TaskCreationOptions.LongRunning,TaskScheduler.Default)).ToArray();
+                await Task.WhenAll(senders);
+            }
+            var actual=await view.CoreWebView2.ExecuteScriptAsync(
+                "!historyProblem && sessions.local.rows.filter(r=>r.host.startsWith('SYNTH-')).length===10 && "+
+                "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===1 && agentStatus(d)==='online')");
+            restored=Encoding.UTF8.GetString(new LocalStore(root).Read("history"));
+            return actual=="true" && seen.Count==10 && cards.All(c=>restored.Contains(c.label)&&!restored.Contains(c.key));
         }
     }
 }
@@ -64,8 +102,8 @@ class WindowsTest {
               "document.querySelector('#mode.real')!==null && document.querySelector('#stats strong')?.textContent==='1' && !document.getElementById('scan').disabled");
             if(ready!="true"){poll.Start();return;}
             try {
-                if(!await app.TestDelivery(TeamTest.Sample(snap))) throw new InvalidDataException();
-                Console.WriteLine("TLS to WebView2 and DPAPI before acknowledgement verified.");
+                if(!await app.TestDelivery(TeamTest.Sample(snap),root)) throw new InvalidDataException();
+                Console.WriteLine("Ten independent queues, receiver restart, deduplication and online statuses verified.");
             } catch(Exception ex) {
                 Console.WriteLine("End-to-end delivery failed: "+ex.GetType().Name);
                 code=5;app.Close();return;

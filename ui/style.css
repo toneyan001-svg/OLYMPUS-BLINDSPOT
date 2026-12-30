@@ -55,3 +55,10 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 @media print{aside,header,.filters,#titlebar button,#period,#timeline,.flat,#toast{display:none!important}main{margin:0}.panel{break-inside:avoid}body{background:white;color:#111}.panel,.card{background:white}*{color:#111!important}}
 .brand{font-size:16px;letter-spacing:1px;gap:8px}.brand small{letter-spacing:2px;font-size:10px}
 @media(max-width:1150px){.brand{font-size:14px;letter-spacing:.7px}.brand svg{width:34px}.brand small{font-size:9px}}
+
+.agent-summary{padding:13px 19px;gap:20px;border-bottom:1px solid var(--line)}
+.agent-summary b{margin-left:4px;font-weight:650}
+.agent-list button.flat{overflow-wrap:anywhere;max-width:100%}
+.agent-list td:first-child{max-width:180px}
+.agent-list td:nth-child(4){max-width:245px}
+@media(max-width:1100px){.agent-list td,.agent-list th{padding:10px 7px}}
