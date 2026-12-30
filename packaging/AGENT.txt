@@ -12,6 +12,7 @@ RU
 Агент отправляет выбранные события Windows, включая имена, адреса и пути. Документы не передаются.
 При потере связи сохраняется очередь до 3 200 событий и 6 МиБ на пакет. Возможны пропуски.
 Сворачивание оставляет агент в трее. Закрытие останавливает передачу. При следующем запуске нажмите «Запустить».
+Сменился IP того же главного ПК? Остановите передачу, нажмите «Изменить IP главного ПК», сверьте отпечаток и нажмите «Запустить».
 Перед отвязкой дождитесь подтверждения. Отвязка удалит локальный ключ и очередь. Отзовите ключ на главном ПК.
 
 EN
@@ -24,6 +25,7 @@ This is the workstation agent. Install the main BlindSpot.exe separately.
 Selected Windows events may include names, addresses and paths. Document contents are excluded.
 An outage queue holds up to 3,200 events with a 6 MiB wire limit. Gaps are possible.
 Minimize to the tray to keep sending. Close to stop. Click Start when you reopen the agent.
+If the same main PC has changed IP, stop sending, use Change main PC IP, verify the fingerprint and press Start.
 Wait for receipt before unpairing. Unpair erases the local key and queue. Revoke the key on the main PC.
 
 HY
@@ -36,4 +38,5 @@ HY
 Ընտրված գրառումները ներառում են անուններ, հասցեներ և ուղիներ։ Փաստաթղթերի բովանդակությունը չի ուղարկվում։
 Կապի կորստի դեպքում հերթում պահվում է մինչև 3 200 դեպք՝ 6 ՄիԲ սահմանաչափով։ Հնարավոր են բացեր։
 Փոքրացրեք պատուհանը՝ աշխատանքը շարունակելու համար։ Փակելուց հետո նորից սեղմեք «Սկսել»։
+Նույն սարքի IP-ի փոփոխության դեպքում դադարեցրեք փոխանցումը, փոխեք IP-ն, ստուգեք մատնահետքը և սեղմեք «Սկսել»։
 Մինչև անջատելը սպասեք հաստատմանը։ Անջատումը ջնջում է տեղային բանալին և հերթը։ Չեղարկեք բանալին գլխավոր սարքում։

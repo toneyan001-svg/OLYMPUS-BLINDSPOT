@@ -16,7 +16,7 @@ namespace Olympus {
         readonly NotifyIcon tray=new NotifyIcon();
         readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer{Interval=30000};
         readonly Label target=new Label(),state=new Label(),hint=new Label();
-        readonly Button pair=new Button(),toggle=new Button(),forget=new Button();
+        readonly Button pair=new Button(),toggle=new Button(),forget=new Button(),move=new Button();
         readonly ComboBox locale=new ComboBox();
         readonly Color mint=Color.FromArgb(98,233,205);
         readonly Color muted=Color.FromArgb(174,193,215);
@@ -58,7 +58,7 @@ namespace Olympus {
         internal Agent() {
             Text="BLINDSPOT Agent   •   OLYMPUS.AM";StartPosition=FormStartPosition.CenterScreen;
             FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
-            BackColor=Color.FromArgb(10,16,25);ClientSize=new Size(590,397);
+            BackColor=Color.FromArgb(10,16,25);ClientSize=new Size(590,454);
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Place(new Label{Text="BLINDSPOT  /  AGENT"},24,20,374,38,18,mint);
             Place(new Label{Text="OLYMPUS.AM     •     0.2.0     /     WINDOWS"},26,59,480,23,9,muted);
@@ -71,7 +71,9 @@ namespace Olympus {
             Place(pair,26,250,224,43,10,BackColor);pair.BackColor=mint;
             Place(toggle,260,250,141,43,10,Color.White);
             Place(forget,411,250,151,43,10,Color.White);
-            Place(hint,26,309,540,82,10,muted);
+            Place(move,26,306,536,39,10,Color.White);
+            Place(hint,26,357,540,85,10,muted);
+            move.Click+=(s,e)=>ChangeAddress();
             pair.Click+=(s,e)=>Connect();
             toggle.Click+=(s,e)=>{if(running!=null)Stop();else StartAgent();};
             forget.Click+=(s,e)=>{
@@ -163,6 +165,10 @@ namespace Olympus {
             toggle.Enabled=current!=null&&(active||!busy);
             forget.Text=T("Отвязать","Unpair","Անջատել");
             forget.Enabled=(current!=null||recovery)&&!busy;
+            move.Enabled=current!=null&&!active&&!busy;
+            move.Text=active?T("Для изменения IP остановите передачу","Stop sending to change the main PC IP",
+                "IP-ն փոխելու համար դադարեցրեք փոխանցումը"):
+                T("Изменить IP главного ПК","Change main PC IP","Փոխել գլխավոր սարքի IP-ն");
             hint.Text=T("Каждые 30 с отправляются выбранные события Windows, включая имена, адреса и пути. Сверните окно для работы в трее. Закрытие прекращает передачу.",
                 "Selected Windows records, including names, addresses and paths, are sent every 30s. Minimize to tray. Closing stops transfers.",
                 "Ամեն 30 վրկ ուղարկվում են Windows-ի ընտրված դեպքերը, անունները, հասցեները և ուղիները։ Փոքրացրեք պատուհանը։ Փակելը դադարեցնում է փոխանցումը։");
@@ -172,6 +178,45 @@ namespace Olympus {
                 "Cannot open local data. Back up before resetting. Unpair erases the key and queue.",
                 "Տվյալները չբացվեցին։ Մինչև անջատելը պատճենեք տվյալները։ Բանալին և հերթը կջնջվեն։");
             tray.Text="BLINDSPOT Agent · "+status;
+        }
+        void ChangeAddress() {
+            if(current==null||busy||running!=null)return;
+            using(var editor=new Form {
+                Text=move.Text,StartPosition=FormStartPosition.CenterParent,
+                FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,MaximizeBox=false,
+                MinimizeBox=false,ClientSize=new Size(480,177),Font=new Font("Segoe UI",10),
+                BackColor=BackColor,ForeColor=Color.White
+            }) {
+                var caption=new Label{Left=20,Top=15,Width=440,Height=46,Text=T(
+                    "Новый локальный IPv4 того же главного ПК. Ключ и очередь сохранятся.",
+                    "New private IPv4 of the same main PC. Keep the current key and queue.",
+                    "Նույն գլխավոր սարքի նոր տեղային IPv4 հասցեն։ Բանալին և հերթը կպահպանվեն։")};
+                var input=new TextBox{Left=20,Top=62,Width=440,MaxLength=15,Text=current.address,
+                    BackColor=Color.FromArgb(27,42,58),ForeColor=Color.White};
+                var ok=new Button{Left=20,Top=112,Width=210,Height=42,Text=T("Продолжить","Continue","Շարունակել"),
+                    DialogResult=DialogResult.OK,BackColor=mint,ForeColor=BackColor,FlatStyle=FlatStyle.Flat};
+                var cancel=new Button{Left=246,Top=112,Width=214,Height=42,Text=T("Отмена","Cancel","Չեղարկել"),
+                    DialogResult=DialogResult.Cancel,BackColor=Color.FromArgb(31,48,67),FlatStyle=FlatStyle.Flat};
+                editor.Controls.AddRange(new Control[]{caption,input,ok,cancel});
+                editor.AcceptButton=ok;editor.CancelButton=cancel;
+                if(editor.ShowDialog(this)!=DialogResult.OK||input.Text.Trim()==current.address)return;
+                try {
+                    var next=current.AtAddress(input.Text.Trim());
+                    var prompt=T("Сверьте полный отпечаток с главным ПК по новому адресу. Сохранить IP? Передача останется выключенной.",
+                        "Compare the full fingerprint with the main PC at the new address. Save this IP? Sending will stay off.",
+                        "Համեմատեք նոր հասցեի սարքի ամբողջ մատնահետքը։ Պահպանե՞լ IP-ն։ Փոխանցումը կմնա անջատված։");
+                    if(MessageBox.Show(this,prompt+"\r\n\r\n"+current.label+"   "+current.address+" → "+next.address+
+                        ":"+Lan.Port+"\r\nSHA-256\r\n"+next.pin,Text,MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    store.Write("agent",Lan.Encode(next));
+                    current=next;status="idle";
+                } catch(InvalidDataException) {
+                    MessageBox.Show(this,T("Укажите локальный IPv4 без порта. Адрес не изменён.",
+                        "Enter a private IPv4 without a port. Nothing was changed.",
+                        "Նշեք տեղային IPv4 հասցե՝ առանց պորտի։ Հասցեն չի փոխվել։"),Text);
+                } catch(Exception) {status="failed";}
+                DrawState();
+            }
         }
         void Connect() {
             using(var dlg=new OpenFileDialog{Filter="BLINDSPOT|*.blindspot",RestoreDirectory=true}) {

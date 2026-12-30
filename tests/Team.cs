@@ -89,13 +89,24 @@ static class TeamTest {
                 Check(refused.problem==DeliveryStage.Confirmation&&pending.Last()=="");
             }
             Console.WriteLine("Receiver refusal preserves the retry queue.");
+            // A changed LAN address must not let a new receiver obtain an audit.
+            var foreign=new LocalStore(Path.Combine(root,"different-receiver"));
+            int unexpected=0;
+            using(var other=new Hub(foreign,(s,reply)=>{Interlocked.Increment(ref unexpected);reply.SetResult(true);})) {
+                other.Start(loop,0);
+                var moved=cards[1].AtAddress("172.16.7.4");
+                var refused=new Outbox(dir,moved).Transfer(sample,token,(a,b,c)=>Lan.UploadTo(loop,other.ActivePort,a,b,c));
+                Check(refused.problem==DeliveryStage.Trust&&!refused.delivered&&unexpected==0&&pending.Pending().rows.Count==1);
+            }
+            Console.WriteLine("Address change preserved the queue and refused a different receiver certificate.");
             using(var hub=new Hub(dir,(snapshot,reply)=>{arrivals.Add(snapshot);reply.SetResult(true);})){
                 hub.Start(loop,0);
                 Check(hub.Pin==cards[1].pin && hub.Labels.Length==9);
                 ExpectStage(DeliveryStage.Admission,()=>Lan.UploadTo(loop,hub.ActivePort,cards[0],sample,token));
                 var delta=new Snapshot {at=sample.at,host="spoof",checks=sample.checks};
                 delta.rows.Add(new Row {kind="failed",channel="Security",time=delta.at,host="spoof",record="13",code=4625});
-                var resumed=new Outbox(new LocalStore(root),cards[1]);
+                var migrated=cards[1].AtAddress("172.16.7.4");
+                var resumed=new Outbox(new LocalStore(root),migrated);
                 var sent=resumed.Transfer(delta,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));
                 Check(sent.delivered && resumed.Pending()==null && arrivals.Count==11);
                 Check(sent.at==new Outbox(new LocalStore(root),cards[1]).Last());

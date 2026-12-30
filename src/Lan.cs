@@ -20,6 +20,14 @@ namespace Olympus {
     public sealed class Invitation {
         public string address,label,pin,key;
         public int version;
+        // Only the address can change. Reuse the pinned identity rather than
+        // accepting a different certificate or sending the queue to a new key.
+        internal Invitation AtAddress(string ip) {
+            Validate();
+            var next=new Invitation{version=version,address=ip,pin=pin,label=label,key=key};
+            next.Validate();
+            return next;
+        }
         internal IPAddress Validate() {
             IPAddress ip;
             if(version!=1 || !Lan.Label(label) || !IPAddress.TryParse(address,out ip) ||

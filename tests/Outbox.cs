@@ -78,6 +78,16 @@ static class OutboxTest {
             });
             Check(checkpoint&&!result.delivered&&result.count==5,"write before attempted upload");
             var fresh=new Outbox(new LocalStore(root),invite);
+            var moved=invite.AtAddress("10.20.30.40");
+            Check(moved.key==invite.key&&moved.pin==invite.pin&&moved.label==invite.label&&
+                moved.address=="10.20.30.40"&&invite.address=="192.168.0.10","only the address may change");
+            Check(new Outbox(dir,moved).Pending().rows.Count==5,"new address reuses queued events");
+            foreach(var invalid in new[]{"127.0.0.1","192.0.2.2","example.test","192.168.0.1:47731","10.1","::1","172.32.0.1"}) {
+                bool refused=false;
+                try {invite.AtAddress(invalid);}
+                catch(InvalidDataException){refused=true;}
+                Check(refused,"reject non-private or ambiguous destination");
+            }
             var other=Lan.Decode<Invitation>(Lan.Encode(invite));
             other.key=Lan.NewKey();
             bool blocked=false;
