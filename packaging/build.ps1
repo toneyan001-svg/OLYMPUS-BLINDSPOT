@@ -27,7 +27,18 @@ $common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll
   'src\Collector.cs','src\Desktop.cs','src\Events.cs')
 & $csc /target:winexe /win32icon:build\olympus.ico /out:build\app\Olympus.exe @common
 Check-Result
+& $csc /nologo /platform:x64 /optimize+ /target:exe /win32icon:build\olympus.ico /out:build\app\Snapshot.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\SnapshotTool.cs
+Check-Result
 if ($Test) {
+    $snapshot = Join-Path $env:TEMP ("Olympus-" + [Guid]::NewGuid() + ".json")
+    try {
+        & .\build\app\Snapshot.exe $snapshot
+        Check-Result
+        node tests\verify-snapshot.js $snapshot
+        Check-Result
+    } finally {
+        if (Test-Path $snapshot) { Remove-Item -LiteralPath $snapshot }
+    }
     & $csc /nologo /out:build\parser.exe /r:System.Xml.Linq.dll src\Events.cs tests\Parser.cs
     Check-Result
     & .\build\parser.exe

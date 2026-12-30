@@ -18,6 +18,10 @@ Build from source below or extract a complete portable package. Run `Olympus.exe
 5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
 
+## Collect a snapshot on another PC
+
+Run `Snapshot.exe` to select a **new** local JSON file. This separate collector needs .NET Framework 4.8 but no WebView2. From a command prompt use `Snapshot.exe report.json 7` for a seven-day window. It never overwrites existing files. The viewer accepts its output via **Import JSON**.
+
 ## Handling sensitive records
 
 No server, user account, API key or internet connection is required by the app after dependencies are installed. The embedded view uses a per-user WebView2 profile. The collector selects event fields and paths, not file contents or process command lines. Exported names, addresses and paths can be sensitive. Keep the unencrypted snapshots and reports in access-controlled storage. Never post them to public issues.
@@ -26,7 +30,7 @@ Snapshots contain normalized rows, not original EVTX files. The SHA-256 checksum
 
 ## Build and test
 
-In Windows PowerShell at the repository root with Python 3 installed, run the following. The script verifies a pinned WebView2 SDK archive before extraction. For the optional setup build install NSIS 3 first.
+In Windows PowerShell at the repository root with Python 3 and Node.js 20+ installed, run the following. The script verifies a pinned WebView2 SDK archive before extraction. For the optional setup build install NSIS 3 first.
 
 ```powershell
 .\packaging\build.ps1 -Test

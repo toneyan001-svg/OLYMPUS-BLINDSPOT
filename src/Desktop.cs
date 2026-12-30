@@ -26,6 +26,8 @@ namespace Olympus {
         FileSystemWatcher watcher;
         bool dropped, scanning, dialog;
         long sequence;
+        const string Ui="https://olympus.invalid/index.html";
+        internal Action<string> Diagnostic=delegate {};
         const string Title="OLYMPUS BLINDSPOT   •   OLYMPUS.AM";
         [STAThread]
         static void Main() {
@@ -55,20 +57,32 @@ namespace Olympus {
                 web.Settings.AreDefaultContextMenusEnabled=false;
                 web.Settings.AreHostObjectsAllowed=false;
                 web.Settings.IsStatusBarEnabled=false;
-                web.NavigationStarting+=(s,n)=>{ if(n.Uri!="about:blank") n.Cancel=true; };
+                web.Settings.IsWebMessageEnabled=true;
+                // Intercept the virtual origin in memory. No web listener or network fetch.
+                web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+                web.WebResourceRequested+=(s,q)=>{
+                    if(q.Request.Uri==Ui && q.ResourceContext==CoreWebView2WebResourceContext.Document)
+                        q.Response=env.CreateWebResourceResponse(
+                            Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"),
+                            200,"OK","Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");
+                    else q.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
+                };
+                web.NavigationStarting+=(s,n)=>{ if(n.Uri!=Ui) n.Cancel=true; };
+                web.NavigationCompleted+=(s,n)=>Diagnostic("Navigation "+n.IsSuccess+" "+n.WebErrorStatus);
                 web.NewWindowRequested+=(s,n)=>n.Handled=true;
                 web.PermissionRequested+=(s,p)=>p.State=CoreWebView2PermissionState.Deny;
                 web.DownloadStarting+=(s,d)=>d.Cancel=true;
                 web.WebMessageReceived+=(s,m)=>{
-                    if(m.Source!="about:blank" || IsDisposed) return;
+                    if(m.Source!=Ui || IsDisposed) return;
+                    Diagnostic("Received UI request");
                     string request=m.TryGetWebMessageAsString();
                     // Native dialogs must run after the WebView2 callback returns.
                     BeginInvoke(new Action(()=>Receive(request)));
                 };
-                using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html")))
-                    web.NavigateToString(reader.ReadToEnd());
+                web.Navigate(Ui);
                 flush.Start();
             } catch(Exception ex) {
+                Diagnostic("Initialization error "+ex.GetType().Name);
                 MessageBox.Show("Cannot start OLYMPUS. Check Microsoft Edge WebView2 Runtime (x64).\r\n"+
                     "Проверьте наличие Microsoft Edge WebView2 Runtime.\r\n"+ex.Message,Title);
                 Close();
@@ -89,6 +103,7 @@ namespace Olympus {
                     try {
                         var snapshot=await Task.Run(()=>Collector.Scan(message=="scan7"?7:1));
                         Send(new {type="scan",snapshot});
+                        Diagnostic("Snapshot sent");
                     } finally { scanning=false; }
                     return;
                 }

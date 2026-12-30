@@ -14,9 +14,11 @@ class WindowsTest {
             if(c.status=="error" || (c.channel=="System" && c.status!="ok" && c.status!="limited")) return 2;
         }
         Application.EnableVisualStyles();
+        Console.WriteLine("WebView2 "+Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString());
         var app=new Desktop();
+        app.Diagnostic=Console.WriteLine;
         int code=3;
-        var timeout=new Timer{Interval=90000};
+        var timeout=new Timer{Interval=45000};
         timeout.Tick+=(s,e)=>{timeout.Stop();app.Close();};
         timeout.Start();
         var poll=new Timer{Interval=750};
@@ -24,12 +26,16 @@ class WindowsTest {
         poll.Tick+=async (s,e)=>{
             if(view.CoreWebView2==null) return;
             poll.Stop();
+            string state=await view.CoreWebView2.ExecuteScriptAsync(
+                "[document.readyState,typeof window.chrome?.webview,document.querySelectorAll('#stats button').length,document.getElementById('mode')?.className,document.querySelector('#stats strong')?.textContent]");
+            Console.WriteLine("UI "+state);
             string ready=await view.CoreWebView2.ExecuteScriptAsync(
-              "typeof sessions!=='undefined' && sessions.local.hosts.length===1 && !scan && document.querySelectorAll('#stats button').length===4");
+              "document.querySelector('#mode.real')!==null && document.querySelector('#stats strong')?.textContent==='1' && !document.getElementById('scan').disabled");
             if(ready!="true"){poll.Start();return;}
             string result=await view.CoreWebView2.ExecuteScriptAsync(
-              "document.getElementById('switch').click(); mode==='demo' && leads.length===2");
+              "document.getElementById('switch').click(); document.querySelector('#mode.demo')!==null && document.querySelectorAll('.lead').length===2");
             code=result=="true"?0:4;
+            Console.WriteLine("Simulation "+result);
             app.Close();
         };
         poll.Start();

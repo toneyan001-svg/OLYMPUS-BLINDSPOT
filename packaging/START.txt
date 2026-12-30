@@ -12,6 +12,7 @@ RU
 Для анализа нескольких ПК выберите «Отчёты» → «Сохранить JSON» на каждом,
 затем «Импорт JSON» и выделите все файлы одновременно на ПК администратора.
 Сохраните нужные данные до закрытия программы. Экспорты не зашифрованы.
+Без WebView2 запустите Snapshot.exe и выберите новое имя файла JSON.
 Viewer.html открывает учебный пример и сохранённые снимки без сбора событий.
 
 EN
@@ -20,6 +21,7 @@ See Blind spots for available sources. Security may be unreadable.
 Every 30s polls while open. Files & USB can monitor a selected local test folder.
 To review multiple PCs, save JSON from Reports on each, then select all files in Import JSON.
 Export before closing. Exports are unencrypted. Keep them private.
+Without WebView2 run Snapshot.exe and choose a new JSON filename.
 Viewer.html opens the simulation and saved snapshots without reading Windows logs.
 This experimental tool does not block attacks.
 
@@ -30,4 +32,5 @@ HY
 «Ֆայլեր և USB» բաժնում ընտրեք տեղային փորձնական պանակ։
 Մի քանի համակարգչի համար պահեք յուրաքանչյուրի JSON-ը և բոլորը միասին ներմուծեք։
 Պահեք տվյալները մինչ փակելը։ Ֆայլերը գաղտնագրված չեն։ Ծրագիրը չի արգելափակում հարձակումները։
+Առանց WebView2-ի բացեք Snapshot.exe և ընտրեք նոր JSON ֆայլ։
 Viewer.html-ը բացում է օրինակը և պահված տվյալներն առանց մատյաններ կարդալու։
