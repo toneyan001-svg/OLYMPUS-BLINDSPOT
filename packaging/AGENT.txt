@@ -1,0 +1,39 @@
+BLINDSPOT Agent 0.2.0 alpha  •  OLYMPUS.AM
+Windows x64  •  .NET Framework 4.8  •  LAN TCP 47731
+
+RU
+Это агент для рабочего ПК. Главная программа BlindSpot.exe устанавливается отдельно.
+1. Распакуйте архив. Сверьте SHA-256 программы с результатом сборки на GitHub.
+2. Попросите администратора включить приём в BLINDSPOT и создать отдельное приглашение для этого ПК.
+3. Запустите BlindSpotAgent.exe от своего имени. Откройте приватный файл .blindspot.
+4. Проверьте адрес, метку ПК и весь отпечаток SHA-256 по независимому каналу связи с администратором.
+5. Подтвердите передачу только на разрешённый главный ПК. Удалите лишние копии приглашения.
+   Приглашение даёт доступ к отправке записей. Не прикладывайте его к отчётам или обращениям.
+Агент отправляет выбранные события Windows, включая имена, адреса и пути. Документы не передаются.
+При потере связи сохраняется очередь до 3 200 событий и 6 МиБ на пакет. Возможны пропуски.
+Сворачивание оставляет агент в трее. Закрытие останавливает передачу. При следующем запуске нажмите «Запустить».
+Перед отвязкой дождитесь подтверждения. Отвязка удалит локальный ключ и очередь. Отзовите ключ на главном ПК.
+
+EN
+This is the workstation agent. Install the main BlindSpot.exe separately.
+1. Extract the archive. Compare the executable SHA-256 with the build result on GitHub.
+2. Ask the administrator to start the BLINDSPOT receiver and create an invitation just for this PC.
+3. Run BlindSpotAgent.exe as your Windows user. Open the private .blindspot file.
+4. Verify the address, PC label and entire SHA-256 fingerprint with the administrator over a separate trusted channel.
+5. Approve only an authorized main PC. Delete extra invitation copies. The invitation is a secret. Never attach it to reports.
+Selected Windows events may include names, addresses and paths. Document contents are excluded.
+An outage queue holds up to 3,200 events with a 6 MiB wire limit. Gaps are possible.
+Minimize to the tray to keep sending. Close to stop. Click Start when you reopen the agent.
+Wait for receipt before unpairing. Unpair erases the local key and queue. Revoke the key on the main PC.
+
+HY
+Սա աշխատանքային սարքի գործակալն է։ Գլխավոր BlindSpot.exe ծրագիրը տեղադրվում է առանձին։
+1. Բացեք արխիվը։ Համեմատեք ծրագրի SHA-256-ը GitHub-ի հավաքման արդյունքի հետ։
+2. Խնդրեք ադմինիստրատորին միացնել ընդունումը և ստեղծել առանձին հրավեր այս սարքի համար։
+3. Բացեք BlindSpotAgent.exe-ն ձեր Windows հաշվով։ Ընտրեք գաղտնի .blindspot ֆայլը։
+4. Անկախ վստահելի կապով ադմինիստրատորի հետ ստուգեք հասցեն, սարքի անունը և ամբողջ SHA-256 մատնահետքը։
+5. Հաստատեք միայն թույլատրված գլխավոր սարքը։ Ջնջեք հրավերի ավելորդ պատճենները։ Հրավերը գաղտնի է։
+Ընտրված գրառումները ներառում են անուններ, հասցեներ և ուղիներ։ Փաստաթղթերի բովանդակությունը չի ուղարկվում։
+Կապի կորստի դեպքում հերթում պահվում է մինչև 3 200 դեպք՝ 6 ՄիԲ սահմանաչափով։ Հնարավոր են բացեր։
+Փոքրացրեք պատուհանը՝ աշխատանքը շարունակելու համար։ Փակելուց հետո նորից սեղմեք «Սկսել»։
+Մինչև անջատելը սպասեք հաստատմանը։ Անջատումը ջնջում է տեղային բանալին և հերթը։ Չեղարկեք բանալին գլխավոր սարքում։

@@ -38,6 +38,14 @@ jobs:
           name: BlindSpot-0.2.0-Windows-x64
           path: |
             build/BlindSpot-0.2.0-Setup.exe
+            build/SHA256SUMS.txt
             build/app/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Package separately tested workstation agent
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlindSpotAgent-0.2.0-Windows-x64
+          path: build/standalone/
           if-no-files-found: error
           retention-days: 14
