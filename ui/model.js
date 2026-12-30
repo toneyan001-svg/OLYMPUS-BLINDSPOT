@@ -29,6 +29,18 @@ const Model = (() => {
     const r={time:iso(e.time),kind:e.kind,code:e.code};
     for (const k of ['host','channel','record','account','source','dest','detail']) r[k]=string(e[k]);
     assert(r.host.trim() && r.channel.trim());
+    // Omitted by early v1 snapshots. Never fabricate correlation fields.
+    if(e.logon!=null&&e.logon!==''){
+      assert(typeof e.logon==='string'&&/^0x[1-9a-f][0-9a-f]{0,15}$/.test(e.logon)&&[4624,4688,4663].includes(e.code));
+      r.logon=e.logon;
+    }
+    if(e.sourcePort!=null&&e.sourcePort!==''){
+      assert(typeof e.sourcePort==='string'&&/^[1-9]\d{0,4}$/.test(e.sourcePort)&&
+        Number(e.sourcePort)<=65535&&[3,4624].includes(e.code));
+      r.sourcePort=e.sourcePort;
+    }
+    if(e.outboundTcp!=null)assert(typeof e.outboundTcp==='boolean');
+    if(e.outboundTcp){assert(e.code===3);r.outboundTcp=true;}
     return Object.freeze(r);
   }
   function snapshot(s){
@@ -103,6 +115,65 @@ const Model = (() => {
     }
     return alerts.reverse();
   }
+  // A local logon identifier is meaningful only on its own machine.
+  // A connection and a login on another host are always a hypothesis.
+  function follow(rows,lead,cutoff=null){
+    if(!lead||lead.rule!=='sequence'||!rows.includes(lead.r))return null;
+    const anchor=lead.r,from=Date.parse(anchor.time);
+    const end=Math.min(from+30*60000,cutoff??Infinity);
+    if(end<from||anchor.kind!=='remote'||anchor.code!==4624||anchor.channel!=='Security')return null;
+    const sameUser=r=>!!r.account&&r.account!=='-'&&r.account.toLowerCase()===anchor.account.toLowerCase();
+    const sysmon='Microsoft-Windows-Sysmon/Operational';
+    const defender='Microsoft-Windows-Windows Defender/Operational';
+    const during=rows.filter(r=>Date.parse(r.time)>from&&Date.parse(r.time)<=end);
+    const steps=[{r:anchor,basis:'loginFact'}],outgoing=new Map(),incoming=new Map();
+    const stops=new Map(),sessions=new Map();
+    let candidates=0;
+    const remember=(map,key,value)=>map.set(key,map.has(key)?null:value);
+    // Only compare literal IPv4 addresses. No DNS, no active network queries.
+    function ip(value){
+      const parts=value.replace(/^::ffff:/i,'').split('.');
+      if(parts.length!==4||!parts.every(p=>/^(0|[1-9]\d{0,2})$/.test(p)&&Number(p)<256))return '';
+      if(parts[0]==='0'||parts[0]==='127'||Number(parts[0])>=224)return '';
+      return parts.join('.');
+    }
+    function sessionKey(r){return JSON.stringify([r.host,r.logon]);}
+    if(anchor.logon)sessions.set(sessionKey(anchor),anchor);
+    for(const r of during){
+      if(r.channel==='System'&&['start','stop'].includes(r.kind)&&!stops.has(r.host))
+        stops.set(r.host,r.time);
+      if(!sameUser(r)||!r.sourcePort||!ip(r.source))continue;
+      const key=ip(r.source)+':'+r.sourcePort;
+      if(r.channel===sysmon&&r.code===3&&r.kind==='connection'&&r.outboundTcp&&
+          ip(r.dest)&&ip(r.source)!==ip(r.dest))remember(outgoing,key,r);
+      if(r.kind==='networkLogin'&&r.channel==='Security'&&r.code===4624)
+        remember(incoming,key,r);
+    }
+    const active=r=>!stops.has(r.host)||r.time<stops.get(r.host);
+    for(const [key,link] of outgoing){
+      const login=incoming.get(key);
+      if(!link||!login||link.host!==anchor.host||login.host===anchor.host||!active(link)||!active(login))continue;
+      const elapsed=Date.parse(login.time)-Date.parse(link.time);
+      if(elapsed<0||elapsed>5000)continue;
+      candidates++;
+      steps.push({r:link,basis:'outboundFact'},{r:login,basis:'possibleHop'});
+      if(login.logon)remember(sessions,sessionKey(login),login);
+    }
+    for(const r of during){
+      if(!active(r))continue;
+      if(r.host===anchor.host&&((r.channel===defender&&['protection','restored','threat'].includes(r.kind))||
+          (r.channel==='Security'&&r.code===1102&&r.kind==='cleared'))){
+        steps.push({r,basis:'timeOnly'});
+      }
+      if(!r.logon||!sameUser(r)||r.channel!=='Security'||
+          !((r.kind==='process'&&r.code===4688)||(r.kind==='access'&&r.code===4663)))continue;
+      const login=sessions.get(sessionKey(r));
+      if(login&&login.time<r.time)steps.push({r,basis:'sameSession'});
+    }
+    steps.sort((a,b)=>a.r.time.localeCompare(b.r.time));
+    return {anchor,steps,candidates,failed:lead.evidence.length-1,first:lead.evidence[0],
+      interrupted:stops.has(anchor.host),end:new Date(end).toISOString()};
+  }
   function links(rows){
     const map=new Map();
     for(const r of rows) {
@@ -121,7 +192,12 @@ const Model = (() => {
     const now='2026-01-01T04:01:00.000Z';
     let id=2100;
     function ev(time,host,kind,channel,code,detail='',source='',dest=''){
-      return normalize({time:'2026-01-01T'+time+'Z',host,kind,channel,code,detail,source,dest,
+      const context={
+        remote:{logon:'0xa01',sourcePort:'51118'},process:{logon:'0xa01'},
+        connection:{sourcePort:host==='PC-03'?'53128':'51119',outboundTcp:true},
+        networkLogin:{sourcePort:'53128',logon:'0xb05'},access:{logon:'0xb05'}
+      }[kind];
+      return normalize({...context,time:'2026-01-01T'+time+'Z',host,kind,channel,code,detail,source,dest,
         account:channel===def?'':'LAB\\demo-user',record:String(++id)});
     }
     const rows=[];
@@ -140,6 +216,6 @@ const Model = (() => {
     })}));
     return {rows,hosts,gap:false};
   }
-  return {limit,byteLimit,normalize,snapshot,parse,merge,investigate,links,demo};
+  return {limit,byteLimit,normalize,snapshot,parse,merge,investigate,follow,links,demo};
 })();
 if(typeof module!=='undefined')module.exports=Model;

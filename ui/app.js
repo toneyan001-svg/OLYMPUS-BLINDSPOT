@@ -82,7 +82,7 @@ function render(){
   if(page==='map') html=mapPanel(past);
   if(page==='files') html=(mode==='local'?'<div class="panel pad stack"><div class="row spread"><h2>File Watcher</h2>'+btn(folder?'unwatch':'watch',t(folder?'unwatch':'watch'))+'</div><p class="muted break">'+esc(folder||t('watchText'))+'</p></div>':'')+eventPanel(limit);
   if(page==='reports')html='<div class="panel pad stack"><h2>'+t('snapshot')+'</h2><p class="muted">'+t('saveText')+'</p><div class="row">'+
-    (mode!=='demo'&&machines.length?btn('save',t('save'),'primary'):'')+btn('report',t('report'))+btn('print',t('print'))+'</div></div>'+leadPanel(12)+eventPanel(40);
+    (mode!=='demo'&&machines.length?btn('save',t('save'),'primary'):'')+btn('report',t('report'))+btn('print',t('print'))+'</div></div>'+latestCase()+leadPanel(12)+eventPanel(40);
   $('content').innerHTML=html;
   if(editing&&$('team-label')){$('team-label').focus({preventScroll:true});$('team-label').setSelectionRange(caret,caret);}
 }
@@ -152,12 +152,51 @@ function modal(title,content){
   if(!$('detail').open)$('detail').showModal();
 }
 function showRow(r){
-  const props={UTC:r.time,pc:r.host,user:r.account,source:r.source,dest:r.dest,channel:r.channel,ID:r.code,record:r.record,detail:r.detail};
+  const props={UTC:r.time,pc:r.host,user:r.account,logon:r.logon,source:r.source,sourcePort:r.sourcePort,dest:r.dest,channel:r.channel,ID:r.code,record:r.record,detail:r.detail};
   modal(t(r.kind),'<dl>'+Object.entries(props).filter(([,v])=>v).map(([k,v])=>'<dt>'+t(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>');
+}
+let selectedReview=null;
+function eventContext(r){
+  return [r.account,r.source,r.sourcePort?t('sourcePort')+' '+r.sourcePort:'',r.dest,r.detail,
+    r.logon?t('logon')+' '+r.logon:''].filter(Boolean).join(' · ');
+}
+function caseNotes(review,interactive){
+  const {anchor,steps,first}=review;
+  const fields={pc:anchor.host,ip:anchor.source,user:anchor.account,count:review.failed};
+  if(lang==='ru')fields.attempts=({one:'неудачную попытку',few:'неудачные попытки',many:'неудачных попыток'})[new Intl.PluralRules('ru').select(review.failed)];
+  const story=t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
+  const note=review.candidates?t('hopNote'):t('noHop');
+  const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',t('askOwner'),note,t('unknown')].filter(Boolean);
+  const shown=steps.slice(0,60);
+  const records=shown.map(({r,basis},i)=>{
+    const tag=interactive?'button':'article';
+    const color=basis==='possibleHop'||basis==='timeOnly'?'amber':'mint';
+    return '<'+tag+' class="trace-step" '+(interactive?'data-evidence="'+i+'"':'')+'>'+
+        '<small class="'+color+'">'+t(basis)+'</small><b>'+stamp(r.time)+' UTC · '+esc(r.host)+' · '+t(r.kind)+'</b>'+
+        '<span>'+esc(eventContext(r))+'</span><small>'+esc(r.channel+' · '+r.code+' #'+r.record)+'</small></'+tag+'>';
+  }).join('');
+  return '<div class="story stack"><p>'+esc(story)+'</p>'+
+    '<small>'+t('firstFailed')+' · '+stamp(first.time)+' UTC · '+esc(first.channel+' #'+first.record)+'</small>'+
+    '<p class="muted">'+t('facts')+'</p><div class="trace-items">'+records+'</div>'+
+    (shown.length<steps.length?'<p>'+t('traceMore')+'</p>':'')+
+    '<h3>'+t('nextCheck')+'</h3><ul>'+hints.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>';
+}
+function latestCase(){
+  const lead=leads.find(a=>a.rule==='sequence');
+  const review=lead&&Model.follow(pool,lead,cursor);
+  return review?'<div class="panel pad stack case-report"><h2>'+t('latestCase')+'</h2>'+caseNotes(review,false)+'</div>':'';
+}
+function showReview(){
+  if(!selectedReview)return;
+  detailRows=selectedReview.steps.map(step=>step.r);
+  modal(t('incidents'),caseNotes(selectedReview,true));
+  $('detail').scrollTop=0;
 }
 function showLead(lead){
   detailRows=lead.evidence;
-  modal(leadLabel(lead),'<p class="pad">'+reason(lead.rule)+'</p><h3>'+t('basis')+'</h3>'+detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="muted pad">'+t('unknown')+'</p>');
+  selectedReview=Model.follow(pool,lead,cursor);
+  const action=selectedReview?'<div class="review-action">'+btn('follow',t('follow'),'primary')+'</div>':'';
+  modal(leadLabel(lead),'<p class="pad">'+reason(lead.rule)+'</p>'+action+'<h3>'+t('basis')+'</h3>'+detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="muted pad">'+t('unknown')+'</p>');
 }
 function halt(){ clearInterval(playId);playId=null; }
 function reset(){
@@ -243,11 +282,11 @@ async function importFiles(files){
 }
 function report(){
   const summary=[t(mode),host||t('all'),kind?t(kind):t('any'),query,cursor===null?t('end'):new Date(cursor).toISOString()].filter(Boolean).map(esc).join(' · ');
-  const out='<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\'"><title>BLINDSPOT</title><style>body{font:14px/1.6 Segoe UI,Arial,sans-serif;max-width:1080px;margin:40px auto;color:#122438;padding:0 16px}article,td,th{padding:10px;border-bottom:1px solid #cbd3da;text-align:left}table{width:100%;border-collapse:collapse;font-size:12px;overflow-wrap:anywhere}h1{color:#117164}tr,article{break-inside:avoid}small{display:block}</style><body><b>BLINDSPOT · OLYMPUS.AM · '+new Date().toISOString()+'</b><h1>'+t('reports')+'</h1><strong>'+summary+'</strong><p>'+esc($('banner').textContent)+'</p><p>'+t('unknown')+'</p><h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
+  const out='<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\'"><title>BLINDSPOT</title><style>body{font:14px/1.6 Segoe UI,Arial,sans-serif;max-width:1080px;margin:40px auto;color:#122438;padding:0 16px}article,td,th{padding:10px;border-bottom:1px solid #cbd3da;text-align:left}table{width:100%;border-collapse:collapse;font-size:12px;overflow-wrap:anywhere}h1{color:#117164}tr,article{break-inside:avoid}small,.trace-step b,.trace-step span{display:block}.story{overflow-wrap:anywhere}.trace-step{border-left:3px solid #397a78;margin:8px 0;background:#f6f9fa}.amber{color:#934400}</style><body><b>BLINDSPOT · OLYMPUS.AM · '+new Date().toISOString()+'</b><h1>'+t('reports')+'</h1><strong>'+summary+'</strong><p>'+esc($('banner').textContent)+'</p><p>'+t('unknown')+'</p>'+latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
   (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
   '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+session().hosts.filter(h=>!host||h.host===host).map(coverage).join('')+
-  '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','source','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
-  display.map(r=>'<tr>'+[stamp(r.time),r.host,t(r.kind),r.account,r.source,r.dest,r.detail,r.channel+' '+r.code+' #'+r.record].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></body></html>';
+  '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','logon','source','sourcePort','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
+  display.map(r=>'<tr>'+[stamp(r.time),r.host,t(r.kind),r.account,r.logon,r.source,r.sourcePort,r.dest,r.detail,r.channel+' '+r.code+' #'+r.record].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></body></html>';
   output('html',out);
 }
 document.addEventListener('click',e=>{
@@ -259,6 +298,7 @@ document.addEventListener('click',e=>{
   if('edge' in d)return showRow(edges[d.edge].r);
   if('evidence' in d)return showRow(detailRows[d.evidence]);
   switch(d.action){
+    case 'follow':showReview();break;
     case 'play':play();break;
     case 'end':halt();cursor=null;render();break;
     case 'more':limit+=100;render();break;

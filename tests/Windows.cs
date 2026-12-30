@@ -126,6 +126,16 @@ class WindowsTest {
               "document.getElementById('switch').click(); document.querySelector('#mode.demo')!==null && document.querySelectorAll('.lead').length===2");
             code=result=="true"?0:4;
             Console.WriteLine("Simulation "+result);
+            if(code==0) {
+                string follow=await view.CoreWebView2.ExecuteScriptAsync(
+                    "document.querySelectorAll('.lead')[1].click();"+
+                    "document.querySelector('[data-action=follow]').click();"+
+                    "document.querySelectorAll('dialog .trace-step').length===6 && "+
+                    "document.querySelectorAll('dialog .trace-step .amber').length===2 && "+
+                    "document.querySelector('dialog').textContent.includes('0xb05')");
+                if(follow!="true")code=6;
+                Console.WriteLine("Sign-in review "+follow);
+            }
             app.Close();
         };
         poll.Start();

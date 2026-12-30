@@ -37,6 +37,9 @@ static class OutboxTest {
             s=>s.rows[0].code=4624,
             s=>s.rows[0].kind="remote",
             s=>s.rows[0].detail=null,
+            s=>s.rows[0].logon="0x123",
+            s=>s.rows[0].sourcePort="70000",
+            s=>s.rows[0].outboundTcp=true,
             s=>s.at=DateTime.UtcNow.AddMinutes(10).ToString("o")
         }) {
             var invalid=Lan.Decode<Snapshot>(Lan.Encode(source));

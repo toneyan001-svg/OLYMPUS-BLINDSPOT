@@ -18,6 +18,16 @@ For a tested Windows build, open the latest successful [Windows desktop checks](
 5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
 
+## Review a sign-in
+
+Open **Investigation**, select a remote sign-in after failed attempts and choose **Review events after sign-in**. In the simulation, compare 03:45 UTC with the end of the replay. Select any step to inspect its source record. Use **All computers** for comparisons between machines. Reports include a summary for the latest qualifying sign-in and the first 60 related steps. The review observes the replay position and selected computer. Text and type filters apply only to the event list.
+
+- **Same session.** On the same PC, the account and a nonzero local logon ID must match. The viewer compares the target of [4624](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4624) with the creator in [4688](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4688) or the subject in [4663](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4663). This does not establish malicious intent.
+- **Timing only.** The review shows nearby Defender events and Security log clearing separately. Its window ends after 30 minutes at most. A log service stop or start cuts off subsequent events on that PC.
+- **Possible connection.** An initiated TCP connection from [Sysmon 3](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) may correspond to a network sign-in on a different PC within five seconds. The account, IPv4 source address and nonzero source port must match uniquely in the review window. The receiver does not infer host ownership of the destination IP. Check the address assignment, clocks and original logs. NAT, missing fields, IPv6-only networks, shared accounts or partial visibility can obscure or mislead this comparison.
+
+Older snapshots open without the optional logon ID, source port and outbound TCP flag. Missing identifiers cannot support a session or network match. The audit logon ID is a local identifier, never a credential for the agent.
+
 ## Connect agents to a main PC
 
 1. On the administrator PC, open **BlindSpot.exe → Agents**, choose the private LAN IPv4 address and start the receiver. TCP 47731 must be reachable only on the trusted LAN. Nothing changes firewall rules or port forwarding. Do not expose this port to the internet. Reserve the address on your LAN.

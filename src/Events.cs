@@ -11,6 +11,8 @@ namespace Olympus {
     public sealed class Row {
         public string time, host, kind, channel, record, account="", source="", dest="", detail="";
         public int code;
+        public string logon="",sourcePort="";
+        public bool outboundTcp;
     }
 
     public static class Events {
@@ -19,6 +21,21 @@ namespace Olympus {
             if(s=="-") return "";
             if(s.Length<=384) return s;
             return s.Substring(0,Char.IsHighSurrogate(s[383]) ? 383 : 384);
+        }
+
+        // Windows logon IDs are local audit identifiers. An absent or malformed
+        // value must never be treated as an identifier shared by two records.
+        internal static string Logon(string value) {
+            ulong id;
+            if(String.IsNullOrEmpty(value)||value.Length>18||!value.StartsWith("0x",StringComparison.OrdinalIgnoreCase)||
+                !UInt64.TryParse(value.Substring(2),NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out id)||id==0)
+                return "";
+            return "0x"+id.ToString("x",CultureInfo.InvariantCulture);
+        }
+        internal static string Port(string value) {
+            ushort number;
+            return UInt16.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out number)&&number!=0?
+                number.ToString(CultureInfo.InvariantCulture):"";
         }
 
         public static Row Parse(string text, string channel, string host) {
@@ -50,10 +67,19 @@ namespace Olympus {
                     string lt=get("LogonType");
                     if(r.code==4624 && lt!="10" && lt!="2" && lt!="3" && lt!="11") return null;
                     r.kind=r.code==4625?"failed":lt=="10"?"remote":lt=="3"?"networkLogin":"login";
+                    if(r.code==4624) {
+                        r.logon=Logon(get("TargetLogonId"));
+                        r.sourcePort=Port(get("IpPort"));
+                    }
                     r.source=get("IpAddress"); r.detail="LogonType "+lt; break;
-                case 4688: r.kind="process"; r.account=user("Subject"); r.detail=get("NewProcessName"); break;
+                case 4688:
+                    // Use the creator's Subject fields together. The process
+                    // may run under another identity in Target fields.
+                    r.logon=Logon(get("SubjectLogonId"));
+                    r.kind="process"; r.account=user("Subject"); r.detail=get("NewProcessName"); break;
                 case 4663:
                     if(get("ObjectType")!="File") return null;
+                    r.logon=Logon(get("SubjectLogonId"));
                     r.kind="access"; r.account=user("Subject"); r.detail=get("ObjectName"); break;
                 case 6416:
                     if(!get("DeviceId").StartsWith("USB",StringComparison.OrdinalIgnoreCase)) return null;
@@ -70,6 +96,9 @@ namespace Olympus {
                 case 3:
                     r.kind="connection"; r.account=get("User");
                     r.source=get("SourceIp"); r.dest=get("DestinationIp");
+                    r.sourcePort=Port(get("SourcePort"));
+                    r.outboundTcp=get("Initiated").Equals("true",StringComparison.OrdinalIgnoreCase)&&
+                        get("Protocol").Equals("tcp",StringComparison.OrdinalIgnoreCase);
                     r.detail=get("Image")+" · "+get("Protocol")+" "+get("DestinationPort"); break;
                 case 11: r.kind="file"; r.account=get("User"); r.detail=get("TargetFilename"); break;
                 case 6005: r.kind="start"; break;

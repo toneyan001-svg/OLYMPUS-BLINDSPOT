@@ -29,9 +29,34 @@ with sync_playwright() as p:
     el('dialog .entry').last.click()
     assert '192.0.2.10' in el('dialog').inner_text()
     el('[data-action=close]').click()
+    for locale in ('ru','hy','en'):
+        el('#lang').select_option(locale)
+        el('.lead').last.click()
+        el('[data-action=follow]').click()
+        assert el('dialog .trace-step').count()==6
+        assert el('dialog .trace-step .amber').count()==2
+        assert 'PC-03' in el('dialog').inner_text() and 'SERVER-01' in el('dialog').inner_text()
+        assert page.evaluate("document.querySelector('dialog').textContent.includes(t('hopNote'))")
+        el('dialog .trace-step').last.click()
+        assert '0xb05' in el('dialog').inner_text() and '4663' in el('dialog').inner_text()
+        el('[data-action=close]').click()
     el('#seek').evaluate("(e)=>{e.value=Date.parse('2026-01-01T03:45:00Z');e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}")
     assert el('#stats strong').all_inner_texts()[1:3]==['48','1']
+    el('nav [data-action=reports]').click()
+    assert el('.case-report .trace-step').count()==1
+    with page.expect_download() as cutoff:el('[data-action=report]').click()
+    early=Path(cutoff.value.path()).read_text()
+    assert '0xa01' in early and '0xb05' not in early and 'budget.xlsx' not in early
     el('[data-action=end]').click()
+    assert el('.case-report .trace-step').count()==6
+    with page.expect_download() as complete:el('[data-action=report]').click()
+    html=Path(complete.value.path()).read_text()
+    assert '0xb05' in html and 'budget.xlsx' in html and '53128' in html
+    assert 'Content-Security-Policy' in html and '<script' not in html and '<button' not in html
+    assert 'possibleHop' not in html and page.evaluate("t('hopNote')") in html
+    el('#host').select_option('PC-03')
+    assert el('.case-report .trace-step').count()==3
+    el('#host').select_option('')
     for locale in ('hy','en','ru'):
         el('#lang').select_option(locale)
         for panel in ('timeline','alerts','coverage','map','files','reports','overview'):
@@ -142,4 +167,4 @@ with sync_playwright() as p:
     assert el('#stats strong').all_inner_texts()[:2]==['2','52']
     assert not errors,errors
     browser.close()
-    print('Desktop bridge, simulation, filters, 3 languages, replay, imports, escaping, report and checksum verified.')
+    print('Desktop bridge, receipts, simulation, replay cutoff, case evidence, 3 languages, import, HTML and checksum verified.')

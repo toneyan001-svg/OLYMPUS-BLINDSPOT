@@ -69,3 +69,62 @@ test('restore orders records and collapses exact retries before replay',()=>{
   assert.equal(restored.rows.length,2);
   assert.equal(m.investigate(restored.rows)[0].rule,'sequence');
 });
+
+function trace(rows=sample.rows,cutoff=null){
+  return m.follow(rows,m.investigate(rows).find(a=>a.rule==='sequence'),cutoff);
+}
+function edited(i,values){return sample.rows.map((r,j)=>i===j?{...r,...values}:r);}
+test('review distinguishes local session evidence, timing and possible cross-device activity',()=>{
+  const review=trace();
+  assert.equal(review.failed,47);
+  assert.equal(review.first.record,sample.rows[0].record);
+  assert.equal(review.candidates,1);
+  assert.deepEqual(review.steps.map(({r,basis})=>[r.kind,basis]),[
+    ['remote','loginFact'],['process','sameSession'],['protection','timeOnly'],
+    ['connection','outboundFact'],['networkLogin','possibleHop'],['access','sameSession']]);
+  assert.equal(review.steps[5].r.host,'SERVER-01');
+  assert.equal(review.steps[5].r.logon,'0xb05');
+  assert(!review.steps.some(({r})=>r.dest==='198.51.100.10'));
+});
+test('review obeys replay cutoff, host filter and a 30-minute window',()=>{
+  assert.equal(trace(sample.rows,Date.parse(sample.rows[46].time)),null);
+  assert.equal(trace(sample.rows,Date.parse(sample.rows[47].time)).steps.length,1);
+  assert.equal(trace(sample.rows,Date.parse(sample.rows[50].time)).candidates,0);
+  assert.equal(trace(sample.rows,Date.parse(sample.rows[51].time)).steps.length,5);
+  assert.equal(trace(sample.rows.filter(r=>r.host==='PC-03')).steps.length,3);
+  const later={...sample.rows[48],time:'2026-01-01T04:15:00.001Z'};
+  assert.equal(trace([...sample.rows,later]).steps.length,6);
+});
+test('never transfer a session ID between hosts, identities, restarts or missing metadata',()=>{
+  for(const change of [{host:'OTHER'},{account:'LAB\\other'},{logon:'0x999'},{logon:undefined},{channel:'unrelated'}]){
+    assert(!trace(edited(48,change)).steps.some(({r})=>r.kind==='process'));
+  }
+  assert(!trace(edited(52,{logon:'0xa01'})).steps.some(({r})=>r.kind==='access'));
+  const stopped={...sample.rows[0],time:'2026-01-01T03:46:00.000Z',channel:'System',code:6006,kind:'stop'};
+  const review=trace(m.merge(sample.rows,[stopped]).rows);
+  assert(review.interrupted);
+  assert.equal(review.steps.length,1);
+  const legacy=sample.rows.map(({logon,sourcePort,outboundTcp,...rest})=>m.normalize(rest));
+  assert.deepEqual(trace(legacy).steps.map(e=>e.basis),['loginFact','timeOnly']);
+});
+test('a network hypothesis requires a unique, short, outbound account/address/port match',()=>{
+  for(const [i,change] of [[50,{outboundTcp:false}],[50,{sourcePort:''}],[50,{dest:'127.0.0.1'}],
+      [51,{sourcePort:'53129'}],[51,{account:'other'}],[51,{source:'10.0.0.4'}],
+      [51,{host:'PC-03'}],[51,{time:'2026-01-01T03:52:05.001Z'}],[51,{time:'2026-01-01T03:51:59.999Z'}]]){
+    assert.equal(trace(edited(i,change)).candidates,0);
+  }
+  assert.equal(trace(edited(51,{source:'::ffff:10.0.0.3'})).candidates,1);
+  assert.equal(trace(edited(51,{time:'2026-01-01T03:52:05.000Z'})).candidates,1);
+  const ambiguity={...sample.rows[51],host:'OTHER',record:'999'};
+  assert.equal(trace(m.merge(sample.rows,[ambiguity]).rows).candidates,0);
+  const overlapping={...sample.rows[50],host:'OTHER',record:'1000'};
+  assert.equal(trace(m.merge(sample.rows,[overlapping]).rows).candidates,0);
+});
+test('reject malformed correlation fields and leave them absent in old snapshots',()=>{
+  for(const change of [{sourcePort:'0'},{sourcePort:'65536'},{outboundTcp:true},{logon:'0x0'},
+      {logon:'<not-a-logon>'},{sourcePort:12345}]){
+    assert.throws(()=>m.normalize({...sample.rows[47],...change}));
+  }
+  assert.throws(()=>m.normalize({...sample.rows[50],outboundTcp:'true'}));
+  assert.equal(m.normalize({...sample.rows[47],logon:null}).logon,undefined);
+});

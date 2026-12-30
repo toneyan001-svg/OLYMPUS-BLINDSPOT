@@ -124,6 +124,12 @@ namespace Olympus {
                 if(r==null||!Collector.Queries.Any(q=>q.Accepts(r))||!ValidTime(r.time,now)||
                     new[]{r.channel,r.account,r.source,r.dest,r.record,r.detail}.Any(v=>v==null||v.Length>384))
                     throw new InvalidDataException();
+                // The three optional fields were absent in earlier v1 queues.
+                if((!String.IsNullOrEmpty(r.logon)&&
+                        (Events.Logon(r.logon)!=r.logon||(r.code!=4624&&r.code!=4688&&r.code!=4663)))||
+                    (!String.IsNullOrEmpty(r.sourcePort)&&
+                        (Events.Port(r.sourcePort)!=r.sourcePort||(r.code!=3&&r.code!=4624)))||
+                    (r.outboundTcp&&r.code!=3))throw new InvalidDataException();
                 r.host=label;
             }
             return s;

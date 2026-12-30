@@ -62,3 +62,13 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 .agent-list td:first-child{max-width:180px}
 .agent-list td:nth-child(4){max-width:245px}
 @media(max-width:1100px){.agent-list td,.agent-list th{padding:10px 7px}}
+.review-action{margin:0 0 18px}
+.story{margin-top:16px;overflow-wrap:anywhere}
+.story ul{padding-left:18px;color:#b7c8db;line-height:1.55}
+.story li+li{margin-top:7px}
+.trace-step{display:grid;width:100%;min-width:0;gap:4px;background:#0e1825;text-align:left;border:1px solid var(--line);border-left:3px solid #2e776f;padding:13px 15px;border-radius:8px;overflow-wrap:anywhere}
+.trace-step+.trace-step{margin-top:8px}
+.trace-step:has(.amber){border-left-color:#be833e}
+.trace-step span{font-size:13px;color:#bfcfe2}
+.trace-step small{font-size:12px;line-height:1.5}
+@media print{.trace-step,.trace-step *,.story ul{background:white!important;color:#162334!important;break-inside:avoid}.case-report{break-inside:auto}}
