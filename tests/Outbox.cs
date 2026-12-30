@@ -1,0 +1,77 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Olympus;
+
+static class OutboxTest {
+    static void Check(bool condition,string name) {
+        if(!condition)throw new Exception("Outbox check failed: "+name);
+    }
+    static Snapshot Sample(int start,int count) {
+        var s=new Snapshot{host="SYNTH",at="2025-01-02T00:00:00.000Z"};
+        var epoch=new DateTime(2025,1,1,0,0,0,DateTimeKind.Utc);
+        for(int i=start;i<start+count;i++)s.rows.Add(new Row {
+            time=epoch.AddSeconds(i).ToString("yyyy-MM-ddTHH:mm:ss.fffZ",System.Globalization.CultureInfo.InvariantCulture),
+            host=s.host,channel="Security",kind="failed",record=i.ToString(),code=4625
+        });
+        return s;
+    }
+    static void Main(){ Run(); }
+    internal static void Run() {
+        var root=Path.Combine(Path.GetTempPath(),"BlindSpotOutbox-"+Guid.NewGuid().ToString("N"));
+        var dir=new LocalStore(root);
+        var invite=new Invitation{address="192.168.0.10",version=1,label="SYNTH",key=Lan.NewKey(),pin=Lan.NewKey()};
+        try {
+            var box=new Outbox(dir,invite);
+            bool checkpoint=false;
+            var result=box.Transfer(Sample(1,5),CancellationToken.None,(receiver,rows,token)=>{
+                checkpoint=new Outbox(new LocalStore(root),receiver).Pending().rows.Count==5;
+                throw new IOException("Simulated outage");
+            });
+            Check(checkpoint&&!result.delivered&&result.count==5,"write before attempted upload");
+            var fresh=new Outbox(new LocalStore(root),invite);
+            var other=Lan.Decode<Invitation>(Lan.Encode(invite));
+            other.key=Lan.NewKey();
+            bool blocked=false;
+            try {new Outbox(dir,other).Pending();}
+            catch(InvalidDataException){blocked=true;}
+            Check(blocked,"mismatched pairing");
+            bool sent=false;
+            try {
+                fresh.Transfer(Sample(4,4),new CancellationToken(true),(a,b,c)=>{sent=true;});
+                throw new Exception("Cancelled job returned normally");
+            }catch(OperationCanceledException){}
+            Check(!sent&&fresh.Pending().rows.Count==7,"cancellation checkpoints newer rows");
+            var overlap=Sample(6,4);
+            overlap.rows.Add(new Row{channel="System",code=6005,kind="start",record="6",time=overlap.rows[0].time,host="SYNTH"});
+            result=fresh.Transfer(overlap,CancellationToken.None,(a,b,c)=>{
+                Check(b.rows.Count==10,"same ID in two channels");
+                throw new IOException("Dropped acknowledgement");
+            });
+            Check(!result.delivered&&fresh.Pending().rows.Count==10,"lost receipt");
+            result=fresh.Transfer(overlap,CancellationToken.None,(a,b,c)=>Check(b.rows.Count==10,"duplicate retry"));
+            Check(result.delivered&&fresh.Pending()==null,"clear only on receipt");
+            var capped=Outbox.Combine(Sample(2500,1000),Sample(0,2600));
+            Check(capped.gap&&capped.rows.Count==3200&&capped.rows.First().record=="3499"&&
+                 capped.rows.Last().record=="300","keep newest rows with a gap warning");
+            Check(Outbox.Combine(Sample(3498,2),capped).gap,"preserve gap until receipt");
+            var large=Sample(0,2900);
+            foreach(var row in large.rows) row.detail=row.account=row.source=new String('\u754c',384);
+            var bounded=Outbox.Combine(large,null);
+            Check(bounded.gap&&bounded.rows.Count>0&&bounded.rows.Count<2900&&Lan.Encode(bounded).Length<=Lan.Max,
+                "UTF-8 byte cap");
+            var pending=Sample(0,Outbox.Capacity);
+            result=fresh.Transfer(pending,CancellationToken.None,(a,b,c)=>{throw new IOException();});
+            Check(fresh.Pending().rows.Count==Outbox.Capacity,"full queue round trip");
+            var bad=File.ReadAllBytes(Path.Combine(root,"queue"));bad[bad.Length/2]^=1;
+            File.WriteAllBytes(Path.Combine(root,"queue"),bad);
+            bool rejected=false;
+            try {fresh.Transfer(Sample(1,1),CancellationToken.None,(a,b,c)=>{sent=true;});}
+            catch(System.Security.Cryptography.CryptographicException) {rejected=true;}
+            Check(rejected&&!sent&&bad.SequenceEqual(File.ReadAllBytes(Path.Combine(root,"queue"))),
+                "never silently overwrite an unreadable queue");
+            Console.WriteLine("Outbox: restart, cancellation, deduplication, binding, size and corruption tests passed.");
+        } finally { if(Directory.Exists(root))Directory.Delete(root,true); }
+    }
+}

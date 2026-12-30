@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+
+namespace Olympus {
+    // This DTO is stored only in the user's protected profile. Invitation keys
+    // never travel inside the audit payload or the display layer.
+    public sealed class PendingAudit {
+        public string pin, keyHash, label;
+        public Snapshot snapshot;
+    }
+
+    internal sealed class DeliveryResult {
+        internal bool delivered;
+        internal int count;
+        internal bool gap;
+    }
+
+    internal sealed class Outbox {
+        internal const int Capacity=3200;
+        readonly LocalStore store;
+        readonly Invitation pairing;
+
+        internal Outbox(LocalStore store,Invitation pairing) {
+            this.store=store;
+            this.pairing=pairing;
+            pairing.Validate();
+        }
+
+        internal Snapshot Pending() {
+            var bytes=store.Read("queue");
+            if(bytes==null)return null;
+            var saved=Lan.Decode<PendingAudit>(bytes);
+            if(saved==null||saved.snapshot==null||saved.snapshot.rows==null||
+               saved.pin!=pairing.pin||saved.keyHash!=Lan.KeyHash(pairing.key)||saved.label!=pairing.label)
+                throw new InvalidDataException("Queue does not belong to this pairing.");
+            return saved.snapshot;
+        }
+
+        internal static Snapshot Combine(Snapshot scan,Snapshot previous) {
+            IEnumerable<Row> rows=scan.rows;
+            if(previous!=null)rows=rows.Concat(previous.rows);
+            var ordered=rows.GroupBy(r=>new {r.channel,r.record,r.time,r.code})
+                .Select(g=>g.First()).OrderByDescending(r=>r.time,StringComparer.Ordinal).ToList();
+            var result=new Snapshot {
+                host=scan.host,at=scan.at,checks=scan.checks,
+                rows=ordered.Take(Capacity).ToList(),
+                gap=scan.gap||(previous!=null&&previous.gap)||ordered.Count>Capacity
+            };
+            // An unusually large path or Unicode data can reach the byte cap
+            // before the row cap. Only trim if needed, and always flag the gap.
+            if(Lan.Encode(result).Length>Lan.Max) {
+                result.gap=true;
+                int lo=0,hi=result.rows.Count;
+                while(lo<hi) {
+                    int n=(lo+hi+1)/2;
+                    result.rows=ordered.Take(n).ToList();
+                    if(Lan.Encode(result).Length<=Lan.Max)lo=n;
+                    else hi=n-1;
+                }
+                if(lo==0)throw new InvalidDataException("Record too large.");
+                result.rows=ordered.Take(lo).ToList();
+            }
+            return result;
+        }
+
+        // There is one writer per agent. Commit before contacting the receiver:
+        // a process exit, cancellation or dropped reply must leave retriable data.
+        internal DeliveryResult Transfer(Snapshot scan,CancellationToken token,
+            Action<Invitation,Snapshot,CancellationToken> send) {
+            var batch=Combine(scan,Pending());
+            var state=new PendingAudit{pin=pairing.pin,keyHash=Lan.KeyHash(pairing.key),
+                label=pairing.label,snapshot=batch};
+            store.Write("queue",Lan.Encode(state));
+            var result=new DeliveryResult{count=batch.rows.Count,gap=batch.gap};
+            token.ThrowIfCancellationRequested();
+            try {
+                send(pairing,batch,token);
+            } catch(OperationCanceledException) { throw; }
+            catch(Exception) { return result; }
+            // An interrupted delete may cause a harmless duplicate on retry.
+            store.Delete("queue");
+            result.delivered=true;
+            return result;
+        }
+    }
+}

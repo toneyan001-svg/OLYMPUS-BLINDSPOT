@@ -56,12 +56,20 @@ static class TeamTest {
                 hub.Revoke(cards[0].label);
                 Console.WriteLine("Ten simulated senders passed through TLS on loopback.");
             }
+            // The receiver is offline. Stage a new event, then simulate reopening both processes.
+            var pending=new Outbox(dir,cards[1]);
+            var retry=pending.Transfer(sample,token,(a,b,c)=>{throw new IOException("Offline");});
+            Check(!retry.delivered && pending.Pending().rows.Count==1);
             using(var hub=new Hub(dir,arrivals.Add)){
                 hub.Start(loop,0);
                 Check(hub.Pin==cards[1].pin && hub.Labels.Length==9);
                 Reject(()=>Lan.UploadTo(loop,hub.ActivePort,cards[0],sample,token));
-                Lan.UploadTo(loop,hub.ActivePort,cards[1],sample,token);
-                Check(arrivals.Count==11);
+                var delta=new Snapshot {at=sample.at,host="spoof",checks=example.checks};
+                delta.rows.Add(new Row {kind="failed",channel="Security",time=delta.at,host="spoof",record="13",code=4625});
+                var resumed=new Outbox(new LocalStore(root),cards[1]);
+                var sent=resumed.Transfer(delta,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));
+                Check(sent.delivered && resumed.Pending()==null && arrivals.Count==11);
+                Check(arrivals.Count(s=>s.host==cards[1].label && s.rows.Count==2)==1);
             }
             Console.WriteLine("Saved identity and revocation verified after restart.");
         } finally {

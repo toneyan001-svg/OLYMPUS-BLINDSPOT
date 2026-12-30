@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,9 +23,9 @@ namespace Olympus {
         readonly Color muted=Color.FromArgb(174,193,215);
         Invitation current;
         CancellationTokenSource running;
-        bool busy,closing;
+        bool busy,closing,closeRequested,gap;
         string status="idle",last="";
-        int count;
+        int count,queued;
         [STAThread]
         static void Main() {
             bool first;
@@ -69,16 +67,25 @@ namespace Olympus {
             pair.Click+=(s,e)=>Connect();
             toggle.Click+=(s,e)=>{if(running!=null)Stop();else StartAgent();};
             forget.Click+=(s,e)=>{
-                if(MessageBox.Show(T("Отключить этот ПК и удалить сохранённый ключ?","Disconnect and forget pairing?","Անջատե՞լ և ջնջե՞լ բանալին։"),Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                if(MessageBox.Show(this,T("Удалить ключ и все неотправленные записи с этого ПК?",
+                    "Remove the key and all unsent records from this PC?",
+                    "Ջնջե՞լ բանալին և բոլոր չուղարկված գրառումները։"),
+                    Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Stop();
-                try {store.Delete("agent");store.Delete("queue");current=null;last="";status="idle";}
+                try {store.Delete("queue");store.Delete("agent");current=null;last="";status="idle";gap=false;queued=0;}
                 catch {status="failed";}DrawState();
             };
             tray.Icon=Icon;tray.Text="BLINDSPOT Agent";tray.Click+=(s,e)=>{
                 Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;
             };
             Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized){tray.Visible=true;Hide();}};
-            FormClosing+=(s,e)=>{closing=true;Stop();tray.Dispose();};
+            FormClosing+=(s,e)=>{
+                if(busy&&e.CloseReason==CloseReason.UserClosing) {
+                    // Keep the process alive until the in-flight batch has a checkpoint.
+                    closeRequested=true;e.Cancel=true;Stop();return;
+                }
+                closing=true;Stop();tray.Dispose();
+            };
             tick.Tick+=(s,e)=>SendAudit();
             Shown+=(s,e)=>{
                 try {
@@ -86,11 +93,17 @@ namespace Olympus {
                     if(saved!=null) {
                         var card=Lan.Decode<Invitation>(saved);card.Validate();
                         current=card;
+                        ReadQueue();
                     }
                 } catch {status="failed";}
                 DrawState();
             };
             DrawState();
+        }
+        void ReadQueue() {
+            var pending=new Outbox(store,current).Pending();
+            queued=pending==null?0:pending.rows.Count;
+            gap=pending!=null&&pending.gap;
         }
         void DrawState() {
             if(closing)return;
@@ -102,10 +115,12 @@ namespace Olympus {
                 status=="sent"?T("Получено главным ПК","Received by main PC","Ստացվել է գլխավոր համակարգչում")+"   ·   "+count:
                 status=="retry"?T("Нет подтверждения. Повтор через 30 с.","No acknowledgement. Retrying in 30s.","Հաստատում չկա։ Կրկին 30 վրկ-ից։"):
                 T("Ошибка чтения или сохранения. Проверьте доступ.","Could not read or save. Check access.","Կարդալու կամ պահպանելու սխալ։");
+            if(queued>0)line+="  ·  "+T("В очереди","Queued","Հերթում")+" "+queued;
+            if(gap)line+="  ·  "+T("Есть пропуски","Gaps","Բացեր");
             state.Text=line+(last==""?"":"\r\n"+T("Последняя доставка","Last delivered","Վերջին փոխանցումը")+"   "+last+" UTC");
-            state.ForeColor=status=="retry"||status=="failed"?Color.Orange:mint;
+            state.ForeColor=gap||status=="retry"||status=="failed"?Color.Orange:mint;
             pair.Text=T("Открыть приглашение","Open invitation","Բացել հրավերը");
-            pair.Enabled=!active&&!busy;
+            pair.Enabled=current==null&&!busy;
             toggle.Text=active?T("Остановить","Stop","Կանգնեցնել"):T("Запустить","Start","Սկսել");
             toggle.Enabled=current!=null&&(active||!busy);
             forget.Text=T("Отвязать","Unpair","Անջատել");
@@ -130,8 +145,9 @@ namespace Olympus {
                         "Համեմատեք մատնահետքը գլխավոր համակարգչի հետ։ Ուղարկե՞լ աուդիտի տվյալներն ամեն 30 վրկ։");
                     if(MessageBox.Show(this,prompt+"\r\n\r\n"+card.label+" → "+card.address+":"+Lan.Port+
                         "\r\nSHA-256\r\n"+card.pin,Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                    store.Delete("queue");
-                    store.Write("agent",bytes);current=card;last="";
+                    // Never give a new receiver records queued for a different pairing.
+                    new Outbox(store,card).Pending();
+                    store.Write("agent",bytes);current=card;last="";ReadQueue();
                     StartAgent();
                 } catch {status="failed";DrawState();}
             }
@@ -142,41 +158,29 @@ namespace Olympus {
         }
         void Stop(){
             tick.Stop();
-            if(running!=null)running.Cancel();
+            if(running!=null){running.Cancel();if(!busy)running.Dispose();}
             running=null;status="idle";DrawState();
-        }
-        internal static Snapshot Combine(Snapshot now,Snapshot previous) {
-            if(previous==null)return now;
-            var seen=new HashSet<string>();
-            var rows=now.rows.Concat(previous.rows)
-                .Where(r=>seen.Add(r.channel+"|"+r.record+"|"+r.time))
-                .OrderByDescending(r=>r.time,StringComparer.Ordinal).ToList();
-            now.gap=previous.gap||rows.Count>3200;
-            now.rows=rows.Take(3200).ToList();
-            return now;
         }
         async void SendAudit(){
             if(busy||running==null)return;
-            var token=running.Token;var invite=current;
+            var cycle=running;var token=cycle.Token;var invite=current;
             busy=true;status="sending";DrawState();
             try {
-                count=await Task.Run(()=>{
-                    var saved=store.Read("queue");
-                    var pending=saved==null?null:Lan.Decode<Snapshot>(saved);
-                    var audit=Combine(Collector.Scan(1),pending);
-                    token.ThrowIfCancellationRequested();
-                    try {Lan.Upload(invite,audit,token);}
-                    catch {
-                        store.Write("queue",Lan.Encode(audit));
-                        throw;
-                    }
-                    store.Delete("queue");
-                    return audit.rows.Count;
-                });
-                last=DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);
-                if(!token.IsCancellationRequested)status="sent";
-            } catch(Exception) {if(!token.IsCancellationRequested)status="retry";}
-            finally {busy=false;DrawState();}
+                var result=await Task.Run(()=>new Outbox(store,invite).Transfer(Collector.Scan(1),token,Lan.Upload));
+                count=result.count;gap=result.gap;
+                queued=result.delivered?0:result.count;
+                if(result.delivered)last=DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);
+                if(!token.IsCancellationRequested)status=result.delivered?"sent":"retry";
+            } catch(Exception) {
+                if(!token.IsCancellationRequested)status="failed";
+                else {
+                    try {ReadQueue();} catch(Exception) {status="failed";}
+                }
+            } finally {
+                if(running!=cycle)cycle.Dispose();
+                busy=false;DrawState();
+                if(closeRequested&&!closing)BeginInvoke(new Action(Close));
+            }
         }
     }
 }
