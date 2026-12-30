@@ -2,6 +2,9 @@ using System;
 using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.IO;
+using System.Diagnostics;
+using System.Globalization;
+using System.Collections.Generic;
 using System.Net;
 using System.Text;
 using System.Linq;
@@ -12,6 +15,37 @@ using Olympus;
 // listener can be activated through a production invitation or the renderer.
 namespace Olympus {
     sealed partial class Desktop {
+        static void RunClients(Invitation[] cards,int port) {
+            var clients=new List<Process>();
+            var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ProcessAgent.exe");
+            try {
+                foreach(var card in cards) {
+                    var child=Process.Start(new ProcessStartInfo(path) {
+                        UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true
+                    });
+                    clients.Add(child);
+                }
+                for(int n=0;n<clients.Count;n++) {
+                    using(var pipe=clients[n].StandardInput) {
+                        pipe.WriteLine(port.ToString(CultureInfo.InvariantCulture));
+                        pipe.WriteLine(Convert.ToBase64String(Lan.Encode(cards[n])));
+                    }
+                }
+                var deadline=Stopwatch.StartNew();
+                foreach(var child in clients) {
+                    if(!child.WaitForExit(Math.Max(1,25000-(int)deadline.ElapsedMilliseconds)))throw new TimeoutException();
+                    if(child.ExitCode!=0) {
+                        Console.WriteLine("Test client stopped at check "+child.ExitCode);
+                        throw new InvalidOperationException();
+                    }
+                }
+            } finally {
+                foreach(var child in clients){
+                    if(!child.HasExited)child.Kill();
+                    child.Dispose();
+                }
+            }
+        }
         internal async Task<bool> TestDelivery(Snapshot sample,string root) {
             StartReceiver(IPAddress.Loopback,0);
             var invitation=hub.Invite("SYNTH-01","192.168.0.10");
@@ -74,7 +108,17 @@ namespace Olympus {
             var replay=await view.CoreWebView2.ExecuteScriptAsync(
                 "sessions.local.hosts.filter(h=>h.host.startsWith('SYNTH-')).length===10 && "+
                 "sessions.local.rows.filter(r=>r.host.startsWith('SYNTH-')).length===1800");
-            return replay=="true";
+            if(replay!="true")return false;
+            Console.WriteLine("Ten independent queues, 1800 records, receiver restart, deduplication, restore and online statuses verified.");
+            Disconnect();
+            StartReceiver(IPAddress.Loopback,0);
+            TeamState();
+            int testPort=hub.ActivePort;
+            await Task.Run(()=>RunClients(cards,testPort));
+            var result=await view.CoreWebView2.ExecuteScriptAsync(
+                "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===1 && "+
+                "sessions.local.rows.filter(r=>r.host===d.label&&r.record==='71001').length===1)");
+            return result=="true";
         }
     }
 }
@@ -117,7 +161,7 @@ class WindowsTest {
             if(ready!="true"){poll.Start();return;}
             try {
                 if(!await app.TestDelivery(TeamTest.Sample(snap),root)) throw new InvalidDataException();
-                Console.WriteLine("Ten independent queues, 1800 records, receiver restart, deduplication, restore and online statuses verified.");
+                Console.WriteLine("Ten agent test processes, consent, protected retry and independent UI receipts verified.");
             } catch(Exception ex) {
                 Console.WriteLine("End-to-end delivery failed: "+ex.GetType().Name);
                 code=5;app.Close();return;

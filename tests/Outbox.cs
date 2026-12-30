@@ -70,6 +70,14 @@ static class OutboxTest {
             using(new LocalStore(root).Acquire(false)){}
             using(new LocalStore(root).Acquire(true)){}
             Console.WriteLine("Independent console and agent profile locks released and reacquired.");
+            bool prompted=false;
+            Check(!Outbox.Enroll(dir,invite,()=>{prompted=true;return false;})&&prompted&&
+                dir.Read("agent")==null&&dir.Read("queue")==null,"declining approval leaves no pairing or queue");
+            Check(Outbox.Enroll(dir,invite,()=>true),"explicit consent stores pairing");
+            bool duplicate=false;
+            try {Outbox.Enroll(dir,invite,()=>true);}catch(InvalidOperationException){duplicate=true;}
+            Check(duplicate&&Lan.Decode<Invitation>(dir.Read("agent")).key==invite.key,"existing pairing not replaced");
+            dir.Delete("agent");
             var box=new Outbox(dir,invite);
             bool checkpoint=false;
             var result=box.Transfer(Sample(1,5),CancellationToken.None,(receiver,rows,token)=>{

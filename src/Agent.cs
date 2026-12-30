@@ -231,11 +231,9 @@ namespace Olympus {
                     var prompt=T("Сверьте отпечаток с главным ПК. Передавать на него результаты аудита Windows каждые 30 секунд?",
                         "Compare the fingerprint with the main PC. Send Windows audit results every 30 seconds?",
                         "Համեմատեք մատնահետքը գլխավոր համակարգչի հետ։ Ուղարկե՞լ աուդիտի տվյալներն ամեն 30 վրկ։");
-                    if(MessageBox.Show(this,prompt+"\r\n\r\n"+card.label+" → "+card.address+":"+Lan.Port+
-                        "\r\nSHA-256\r\n"+card.pin,Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                    // Never give a new receiver records queued for a different pairing.
-                    new Outbox(store,card).Pending();
-                    store.Write("agent",bytes);current=card;last="";ReadQueue();
+                    if(!Outbox.Enroll(store,card,()=>MessageBox.Show(this,prompt+"\r\n\r\n"+card.label+" → "+card.address+":"+Lan.Port+
+                        "\r\nSHA-256\r\n"+card.pin,Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes))return;
+                    current=card;last="";ReadQueue();
                     StartAgent();
                 } catch {status="failed";DrawState();}
             }

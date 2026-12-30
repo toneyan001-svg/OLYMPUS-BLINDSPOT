@@ -35,6 +35,16 @@ namespace Olympus {
             pairing.Validate();
         }
 
+        internal static bool Enroll(LocalStore store,Invitation card,Func<bool> approve) {
+            card.Validate();
+            if(!approve())return false;
+            if(store.Read("agent")!=null)throw new InvalidOperationException("Already paired");
+            // Refuse any orphaned queue that belongs to another pairing.
+            new Outbox(store,card).Pending();
+            store.Write("agent",Lan.Encode(card));
+            return true;
+        }
+
         internal string Last() {
             var bytes=store.Read("agent-last");
             if(bytes==null)return "";
