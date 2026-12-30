@@ -5,6 +5,7 @@ const sample=m.demo();
 const session={...sample,format:'olympus-v1',demo:false};
 test('ordered correlation and replay cutoff',()=>{
   assert.equal(sample.rows.length,54);
+  assert.equal(m.investigate(sample.rows)[1].evidence.length,48);
   assert.deepEqual(m.investigate(sample.rows).map(a=>a.rule),['protection','sequence']);
   assert.equal(m.investigate(sample.rows.slice(0,47)).length,0);
   assert.equal(m.investigate(sample.rows.slice(0,48)).length,1);

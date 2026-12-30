@@ -9,7 +9,7 @@ If someone signed in remotely last night, what do your logs actually show? Blind
 
 ## Windows desktop
 
-Build from source below or extract a complete portable package. Run `Olympus.exe` as a standard user on an authorized PC. Windows 10/11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) are the initial targets. A graphical desktop is required. Windows Server compatibility has not been established.
+For a tested Windows build, open the latest successful [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) run and download the Windows x64 artifact (GitHub login, 14-day retention). Extract the archive and choose either the installer or the portable app folder. Alternatively, build from source below. Run `Olympus.exe` as a standard user on an authorized PC. Windows 10/11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) are the initial targets. A graphical desktop is required. Windows Server compatibility has not been established.
 
 1. The first scan reads up to 250 recent matching records per query in the past 24 hours. Choose seven days to extend the window. The current session retains earlier records. Closing the app clears the in-memory timeline.
 2. **Blind spots** shows 11 query results across Security, System, Defender and optional Sysmon. Missing, denied, partial and zero-record results differ. The oldest timestamp describes the entire channel. Neither that timestamp nor a successful read proves complete coverage.
@@ -38,7 +38,7 @@ In Windows PowerShell at the repository root with Python 3 and Node.js 20+ insta
 node --test tests/model.test.js
 ```
 
-The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. No signing certificate or open-source license is included. Third-party WebView2 notices are bundled with the application.
+The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. For the optional UI suite install Python Playwright and Chromium, then run `python tests/interface.py`. It combines ten synthetic hosts and tests replay, language switching, reports, import validation and the desktop bridge contract. No signing certificate or open-source license is included. Third-party WebView2 notices are bundled with the application.
 
 ## Original Python replay example
 

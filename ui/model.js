@@ -55,10 +55,14 @@ const Model = (() => {
       if (['protection','cleared','threat'].includes(r.kind)) alert(r.kind,r,[r]);
       if ((r.kind==='failed'||r.kind==='remote') && r.account && r.source && !['-','::','0.0.0.0'].includes(r.source)) {
         const key=JSON.stringify([r.host,r.source,r.account.toLowerCase()]);
-        const f=failed.get(key);
-        if (r.kind==='failed') failed.set(key,r);
-        else if (f && t>Date.parse(f.time) && t-Date.parse(f.time)<=600000) {
-          alert('sequence',r,[f,r]); failed.delete(key);
+        const attempts=failed.get(key)||[];
+        if (r.kind==='failed') {
+          attempts.push(r);
+          failed.set(key,attempts);
+        } else if(attempts.length) {
+          const evidence=attempts.filter(f=>t>Date.parse(f.time)&&t-Date.parse(f.time)<=600000);
+          if(evidence.length) alert('sequence',r,[...evidence,r]);
+          failed.delete(key);
         }
       }
       if (['changed','renamed','created'].includes(r.kind) && r.channel==='FileSystemWatcher' && r.detail) {

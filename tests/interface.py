@@ -25,7 +25,7 @@ with sync_playwright() as p:
     el=page.locator
     assert el('#stats strong').all_inner_texts()[:3]==['2','54','2']
     el('.lead').last.click()
-    assert el('dialog .entry').count()==2
+    assert el('dialog .entry').count()==48
     el('dialog .entry').last.click()
     assert '192.0.2.10' in el('dialog').inner_text()
     el('[data-action=close]').click()
@@ -42,9 +42,9 @@ with sync_playwright() as p:
     assert el('.edge').count()==4
     el('#host').select_option('SERVER-01')
     assert el('.edge').count()==2
-    el('#input').set_input_files([envelope('A'),envelope('B')])
+    el('#input').set_input_files([envelope('PC-'+str(i)) for i in range(10)])
     page.wait_for_selector('#mode.data')
-    assert el('#stats strong').all_inner_texts()[:3]==['2','2','0']
+    assert el('#stats strong').all_inner_texts()[:3]==['10','10','0']
     assert el('img').count()==0
     el('nav [data-action=reports]').click()
     with page.expect_download() as download: el('[data-action=report]').click()
@@ -57,7 +57,7 @@ with sync_playwright() as p:
     file['buffer']=file['buffer'].replace(b'sample',b'changed')
     el('#input').set_input_files(file)
     page.wait_for_selector('#toast')
-    assert el('#stats strong').all_inner_texts()[0]=='2'
+    assert el('#stats strong').all_inner_texts()[0]=='10'
 
     # Exercise the same bridge contract as the embedded Windows view.
     page.add_init_script("""window.chrome=window.chrome||{};

@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Test offline rules
@@ -21,3 +21,23 @@ jobs:
       - name: Build and verify local event queries and WebView2
         shell: powershell
         run: .\packaging\build.ps1 -Test
+      - name: Build the installer and test install, startup and removal
+        shell: powershell
+        run: |
+          $nsis = "$([Environment]::GetFolderPath('ProgramFilesX86'))\NSIS\makensis.exe"
+          if (!(Test-Path $nsis)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Cannot install NSIS" }
+          }
+          & $nsis /V2 packaging\setup.nsi
+          if ($LASTEXITCODE -ne 0) { throw "Cannot build installer" }
+          .\tests\setup.ps1
+      - name: Package tested binaries only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Olympus-BlindSpot-0.1.0-Windows-x64
+          path: |
+            build/Olympus-BlindSpot-0.1.0-Setup.exe
+            build/app/
+          if-no-files-found: error
+          retention-days: 14
