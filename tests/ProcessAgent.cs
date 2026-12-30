@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Threading;
+using System.Text;
 using Olympus;
 
 // CI-only entry point compiled separately with the same agent sources.
@@ -11,13 +12,23 @@ using Olympus;
 internal static class ProcessAgent {
     static int Main() {
         string root=Path.Combine(Path.GetTempPath(),"BlindSpotProcess-"+Guid.NewGuid().ToString("N"));
+        int phase=1;
         try {
-            int port=Int32.Parse(Console.ReadLine(),CultureInfo.InvariantCulture);
-            var card=Lan.Decode<Invitation>(Convert.FromBase64String(Console.ReadLine()));
+            // The Framework parent uses Console.InputEncoding for its pipe
+            // writer. Consume its optional Unicode preamble even when this
+            // windowless child has no console or has another code page.
+            var input=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8,true);
+            int port=Int32.Parse(input.ReadLine(),CultureInfo.InvariantCulture);
+            phase=2;
+            var card=Lan.Decode<Invitation>(Convert.FromBase64String(input.ReadLine()));
+            phase=3;
             var store=new LocalStore(root);
             using(store.Acquire(true)) {
+                phase=4;
                 if(Outbox.Enroll(store,card,()=>false)||store.Read("agent")!=null||store.Read("queue")!=null)return 11;
+                phase=5;
                 if(!Outbox.Enroll(store,card,()=>true))return 12;
+                phase=6;
                 var audit=new Snapshot{host="SYNTHETIC",at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)};
                 foreach(var q in Collector.Queries)
                     audit.checks.Add(new Check{channel=q.Channel,group=q.Group,count=q.Group=="login"?1:0});
@@ -29,19 +40,26 @@ internal static class ProcessAgent {
             }
             // Reopen from the protected pairing and queue, as the agent does
             // after a restart. A second identical scan must deliver one row.
+            phase=7;
             store=new LocalStore(root);
             using(store.Acquire(true)) {
                 var saved=Lan.Decode<Invitation>(store.Read("agent"));
                 var box=new Outbox(store,saved);
+                phase=8;
                 var audit=box.Pending();
                 if(audit==null||audit.rows.Count!=1||box.Last()!="")return 14;
+                phase=9;
                 var sent=box.Transfer(audit,CancellationToken.None,
                     (a,s,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,s,c));
                 if(!sent.delivered)return 20+(int)sent.problem;
                 if(sent.count!=1||box.Pending()!=null||box.Last()!=sent.at)return 15;
             }
             return 0;
-        } catch(Exception) {return 30;}
+        } catch(Exception ex) {
+            // Never print the exception message or process inputs.
+            Console.Error.WriteLine("ProcessAgent phase "+phase+" "+ex.GetType().Name);
+            return 30+phase;
+        }
         finally {if(Directory.Exists(root))Directory.Delete(root,true);}
     }
 }

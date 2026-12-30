@@ -21,7 +21,7 @@ namespace Olympus {
             try {
                 foreach(var card in cards) {
                     var child=Process.Start(new ProcessStartInfo(path) {
-                        UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true
+                        UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true
                     });
                     clients.Add(child);
                 }
@@ -36,6 +36,9 @@ namespace Olympus {
                     if(!child.WaitForExit(Math.Max(1,25000-(int)deadline.ElapsedMilliseconds)))throw new TimeoutException();
                     if(child.ExitCode!=0) {
                         Console.WriteLine("Test client stopped at check "+child.ExitCode);
+                        var detail=child.StandardError.ReadToEnd().Trim();
+                        if(System.Text.RegularExpressions.Regex.IsMatch(detail,@"\AProcessAgent phase [0-9] [A-Za-z]{1,64}\z"))
+                            Console.WriteLine(detail);
                         throw new InvalidOperationException();
                     }
                 }
