@@ -82,7 +82,7 @@ function render(){
   if(page==='map') html=mapPanel(past);
   if(page==='files') html=(mode==='local'?'<div class="panel pad stack"><div class="row spread"><h2>File Watcher</h2>'+btn(folder?'unwatch':'watch',t(folder?'unwatch':'watch'))+'</div><p class="muted break">'+esc(folder||t('watchText'))+'</p></div>':'')+eventPanel(limit);
   if(page==='reports')html='<div class="panel pad stack"><h2>'+t('snapshot')+'</h2><p class="muted">'+t('saveText')+'</p><div class="row">'+
-    (mode!=='demo'&&machines.length?btn('save',t('save'),'primary'):'')+btn('report',t('report'))+btn('print',t('print'))+'</div></div>'+latestCase()+leadPanel(12)+eventPanel(40);
+    (mode!=='demo'&&machines.length?btn('save',t('save'),'primary'):'')+btn('brief',t('briefTitle'),'primary')+btn('report',t('report'))+btn('print',t('print'))+'</div><p class="muted">'+t('briefPolicy')+'</p></div>'+latestCase()+leadPanel(12)+eventPanel(40);
   $('content').innerHTML=html;
   if(editing&&$('team-label')){$('team-label').focus({preventScroll:true});$('team-label').setSelectionRange(caret,caret);}
 }
@@ -252,7 +252,7 @@ async function sha(text){
 function output(ext,text){
   if(native){send(ext+':'+text);return;}
   const url=URL.createObjectURL(new Blob([text],{type:ext==='json'?'application/json':'text/html'}));
-  const a=document.createElement('a');a.download='BlindSpot.'+ext;a.href=url;a.click();
+  const a=document.createElement('a');a.download=ext==='brief'?'BlindSpot-Summary.html':ext==='html'?'BlindSpot-Technical.html':'BlindSpot.'+ext;a.href=url;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function save(){
@@ -280,14 +280,69 @@ async function importFiles(files){
     data.hosts=[...hosts.values()]; sessions.data=data;switchMode('data');
   }catch{toast(t('bad'));}
 }
+function reportShell(title,scope,body){
+  const css=`
+    *{box-sizing:border-box}
+    body{font:15px/1.5 "Segoe UI",Arial,sans-serif;max-width:1160px;margin:32px auto;color:#162838;padding:0 24px;overflow-wrap:anywhere}
+    header{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;border-top:5px solid #087967;padding:16px 0}
+    header b{letter-spacing:2px}header em{font:600 12px "Segoe UI",sans-serif;color:#087967}
+    h1{font-size:30px;line-height:1.25;margin:14px 0 6px;letter-spacing:-.6px}h2{font-size:20px;margin:28px 0 10px}h3{font-size:16px;margin:0}
+    h1,h2,h3{break-after:avoid}p{margin:8px 0 12px}small,.muted{display:block;color:#476076}.amber{color:#974a00}
+    article,td,th{padding:11px 10px;border-bottom:1px solid #d3dde4;text-align:left;vertical-align:top}th{background:#f0f5f7}
+    table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+    tr,article,.metrics,.notice{break-inside:avoid}
+    .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:22px 0}
+    .metrics div{border:1px solid #d4e0e1;border-radius:9px;padding:14px;font-size:13px;color:#455969}
+    .metrics b{display:block;color:#11695d;font-size:27px;line-height:1.2;margin-top:3px}
+    .notice{border-left:3px solid #ab6117;padding:10px 14px;background:#fff6e7;margin:16px 0}
+    .trace-step b,.trace-step span{display:block}.trace-step{border-left:3px solid #397a78;margin:8px 0;background:#f2f7f8}
+    .story ul{padding-left:22px}.story li+li{margin-top:6px}
+    footer{border-top:1px solid #b6c7cf;margin-top:34px;padding:16px 0;color:#526876;font-size:13px}
+    @media print{body{margin:0;padding:0}table{font-size:9px}th,td{padding:5px}.metrics div{padding:8px}}
+  `;
+  const now=stamp(new Date().toISOString())+' UTC';
+  const head='<!doctype html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\';form-action \'none\'">'+
+    '<title>BLINDSPOT · '+title+'</title><style>'+css+'</style></head>';
+  return head+'<body><header><b>BLINDSPOT &nbsp; <em>OLYMPUS.AM</em></b><small>'+now+'</small></header>'+
+    '<h1>'+title+'</h1><div class="muted">'+scope+'</div>'+body+'<footer>'+t('unknown')+'</footer></body></html>';
+}
+function metrics(pairs){
+  return '<div class="metrics">'+pairs.map(([label,n])=>'<div>'+t(label)+'<b>'+n+'</b></div>').join('')+'</div>';
+}
+function briefReport(){
+  const selected=session().hosts.filter(h=>!host||h.host===host);
+  const rows=pool.filter(r=>cursor===null||Date.parse(r.time)<=cursor);
+  const data=Model.brief(selected,rows,leads);
+  // Only include fixed UI phrases and aggregate numbers. Never reuse a DOM
+  // fragment, a host label, a query, a lead title or a technical event here.
+  const scope=[t(mode),cursor===null?t('allRecorded'):stamp(new Date(cursor).toISOString())+' UTC'].join(' · ');
+  const coverage=metrics([['unavailableChecks',data.unavailable],['limited',data.limited],
+    ['emptyChecks',data.empty],['noAudit',data.missingChecks]]);
+  const actions=data.rules.map(({rule,count,hosts})=>'<article><h3>'+t(rule==='sequence'?'loginAfter':rule)+'</h3>'+
+    '<small>'+t('leads')+' · '+count+' &nbsp; '+t('pcs')+' · '+hosts+'</small><p>'+reason(rule)+'</p></article>').join('');
+  const flags=[mode==='demo'?t('sim'):mode==='data'?t('imported'):'',session().gap?t('gap'):'',
+    mode==='local'&&historyProblem?t('historyFailure'):''].filter(Boolean);
+  const out=reportShell(t('briefTitle'),scope,'<p>'+t('briefPolicy')+'</p>'+
+    (flags.length?'<div class="notice">'+flags.join(' ')+'</div>':'')+
+    metrics([['pcs',data.machines],['events',data.events],['leads',data.leads],['flagged',data.flagged]])+
+    '<h2>'+t('nextCheck')+'</h2>'+(actions||'<p>'+(data.events?t('quiet'):t('insufficient'))+'</p>')+
+    '<h2>'+t('coverage')+'</h2><p>'+t('auditScope')+'</p>'+coverage+
+    (data.unavailable+data.limited+data.missingChecks>0?'<p>'+t('auditAdvice')+'</p>':''));
+  output('brief',out);
+}
 function report(){
-  const summary=[t(mode),host||t('all'),kind?t(kind):t('any'),query,cursor===null?t('end'):new Date(cursor).toISOString()].filter(Boolean).map(esc).join(' · ');
-  const out='<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\'"><title>BLINDSPOT</title><style>body{font:14px/1.6 Segoe UI,Arial,sans-serif;max-width:1080px;margin:40px auto;color:#122438;padding:0 16px}article,td,th{padding:10px;border-bottom:1px solid #cbd3da;text-align:left}table{width:100%;border-collapse:collapse;font-size:12px;overflow-wrap:anywhere}h1{color:#117164}tr,article{break-inside:avoid}small,.trace-step b,.trace-step span{display:block}.story{overflow-wrap:anywhere}.trace-step{border-left:3px solid #397a78;margin:8px 0;background:#f6f9fa}.amber{color:#934400}</style><body><b>BLINDSPOT · OLYMPUS.AM · '+new Date().toISOString()+'</b><h1>'+t('reports')+'</h1><strong>'+summary+'</strong><p>'+esc($('banner').textContent)+'</p><p>'+t('unknown')+'</p>'+latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
-  (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
-  '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+session().hosts.filter(h=>!host||h.host===host).map(coverage).join('')+
-  '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','logon','source','sourcePort','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
-  display.map(r=>'<tr>'+[stamp(r.time),r.host,t(r.kind),r.account,r.logon,r.source,r.sourcePort,r.dest,r.detail,r.channel+' '+r.code+' #'+r.record].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></body></html>';
-  output('html',out);
+  const selected=session().hosts.filter(h=>!host||h.host===host);
+  const scope=[t(mode),host||t('all'),kind?t(kind):t('any'),query,
+    cursor===null?t('allRecorded'):new Date(cursor).toISOString()].filter(Boolean).map(esc).join(' · ');
+  const body=($('banner').textContent?'<div class="notice">'+esc($('banner').textContent)+'</div>':'')+
+    metrics([['pcs',selected.length],['inTable',display.length],['leads',leads.length]])+
+    latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
+    (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
+    '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+selected.map(coverage).join('')+
+    '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','logon','source','sourcePort','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
+    display.map(r=>'<tr>'+[stamp(r.time),r.host,t(r.kind),r.account,r.logon,r.source,r.sourcePort,r.dest,r.detail,r.channel+' '+r.code+' #'+r.record].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  output('html',reportShell(t('technicalTitle'),scope,body));
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -306,6 +361,7 @@ document.addEventListener('click',e=>{
     case 'unwatch':send('stop');break;
     case 'close':$('detail').close();break;
     case 'save':save();break;
+    case 'brief':briefReport();break;
     case 'report':report();break;
     case 'print':if(native)send('print');else window.print();break;
     default:if(d.action)go(d.action);

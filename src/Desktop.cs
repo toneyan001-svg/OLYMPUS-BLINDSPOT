@@ -136,15 +136,18 @@ namespace Olympus {
                     if(message=="watch") Watch();
                     else if(message=="stop") { StopWatcher(); Flush(); Send(new {type="folder",path=""}); }
                     else if(message=="print") view.CoreWebView2.ShowPrintUI();
-                    else if(message.StartsWith("json:",StringComparison.Ordinal)||message.StartsWith("html:",StringComparison.Ordinal)) {
+                    else if(message.StartsWith("json:",StringComparison.Ordinal)||message.StartsWith("html:",StringComparison.Ordinal)||
+                        message.StartsWith("brief:",StringComparison.Ordinal)) {
                         if(message.Length>32*1024*1024) throw new InvalidDataException();
-                        string ext=message.Substring(0,4);
-                        using(var save=new SaveFileDialog{FileName="BlindSpot-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"."+ext,
+                        bool summary=message.StartsWith("brief:",StringComparison.Ordinal);
+                        string ext=summary?"html":message.Substring(0,4);
+                        string prefix=summary?"BlindSpot-Summary-":ext=="html"?"BlindSpot-Technical-":"BlindSpot-";
+                        using(var save=new SaveFileDialog{FileName=prefix+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"."+ext,
                             Filter=ext.ToUpperInvariant()+"|*."+ext, AddExtension=true,DefaultExt=ext,RestoreDirectory=true}) {
                             if(save.ShowDialog(this)!=DialogResult.OK) return;
                             if(!String.Equals(Path.GetExtension(save.FileName),"."+ext,StringComparison.OrdinalIgnoreCase))
                                 throw new InvalidDataException();
-                            File.WriteAllText(save.FileName,message.Substring(5),new UTF8Encoding(false));
+                            File.WriteAllText(save.FileName,message.Substring(summary?6:5),new UTF8Encoding(false));
                             Send(new {type="saved"});
                         }
                     }

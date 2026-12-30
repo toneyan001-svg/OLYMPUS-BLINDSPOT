@@ -128,3 +128,14 @@ test('reject malformed correlation fields and leave them absent in old snapshots
   assert.throws(()=>m.normalize({...sample.rows[50],outboundTcp:'true'}));
   assert.equal(m.normalize({...sample.rows[47],logon:null}).logon,undefined);
 });
+test('management aggregation includes only counts and fixed rule IDs',()=>{
+  const data=m.brief(sample.hosts,sample.rows,m.investigate(sample.rows));
+  assert.deepEqual(data.rules,[{rule:'protection',count:1,hosts:1},{rule:'sequence',count:1,hosts:1}]);
+  assert.equal(data.machines,2);assert.equal(data.events,54);assert.equal(data.flagged,1);
+  assert.equal(data.unavailable,1);
+  const sensitive=['PC-03','SERVER-01','demo-user','192.0.2.10','budget.xlsx','0xb05','53128','2026-01'];
+  assert(sensitive.every(v=>!JSON.stringify(data).includes(v)));
+  const unknown=m.brief([{host:'name',checks:[]}],[],[]);
+  assert.equal(unknown.missingChecks,1);assert.equal(unknown.events,0);
+  assert.equal(unknown.leads,0);assert.equal(unknown.unavailable,0);
+});

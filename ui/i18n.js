@@ -178,3 +178,20 @@ Object.assign(messages,{
  sourcePort:['Исходный порт','Source port','Սկզբնական պորտ'],
  traceMore:['Показаны первые 60 записей. Остальные доступны на временной шкале.','First 60 records shown. Review the remaining records on the timeline.','Ցուցադրված են առաջին 60 գրառումները։ Մյուսները հասանելի են ժամանակագրության մեջ։'],
 });
+Object.assign(messages,{
+ briefTitle:['Сводка для руководителя','Management summary','Ամփոփում ղեկավարի համար'],
+ technicalTitle:['Отчёт о событиях безопасности','Security activity report','Անվտանգության դեպքերի հաշվետվություն'],
+ allRecorded:['Все доступные даты','All available dates','Բոլոր հասանելի ամսաթվերը'],
+ flagged:['ПК с сигналами','PCs with leads','Ազդակներով սարքեր'],
+ inTable:['Строк в таблице','Rows in table','Աղյուսակի տողեր'],
+ noAudit:['ПК без проверок','PCs without checks','Առանց ստուգման սարքեր'],
+ loginAfter:['Удалённый вход после ошибок','Remote sign-in after failed attempts','Հեռակա մուտք ձախողված փորձերից հետո'],
+ briefPolicy:['В сводке только числа и рекомендации по выбранным ПК до момента воспроизведения. Поиск и тип события не учитываются. Имена, адреса, пути и исходные записи исключены.',
+   'This summary includes totals and recommendations for the selected PCs through the replay position. Search and event type do not apply. Names, addresses, file paths and raw records are omitted.',
+   'Ամփոփումը ներառում է ընտրված սարքերի թվերն ու առաջարկները մինչև ընտրված պահը։ Որոնումը և դեպքի տեսակը չեն կիրառվում։ Անունները, հասցեները, ուղիները և գրառումները չեն ներառվում։'],
+ auditScope:['Результаты последней проверки источников. Пустой журнал сам по себе не доказывает, что аудит выключен.','Latest source checks. An empty result alone cannot establish that auditing is disabled.','Աղբյուրների վերջին ստուգումը։ Դատարկ արդյունքը դեռ չի նշանակում, որ աուդիտն անջատված է։'],
+ auditAdvice:['Попросите администратора проверить доступ к журналам и сроки хранения. Сохраните исходные события перед повторной проверкой.',
+   'Ask the administrator to review log access and retention. Preserve original records before checking again.',
+   'Խնդրեք ադմինիստրատորին ստուգել մատյանների հասանելիությունը և պահպանման ժամկետները։ Պահպանեք սկզբնական գրառումները։'],
+ insufficient:['Для вывода недостаточно событий. Проверьте доступ к журналам.','Insufficient events to assess. Check log access.','Գնահատման համար բավարար դեպքեր չկան։ Ստուգեք մատյանների հասանելիությունը։'],
+});

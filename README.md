@@ -18,6 +18,13 @@ For a tested Windows build, open the latest successful [Windows desktop checks](
 5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
 
+## Share a report
+
+In **Reports**, choose the audience before saving. Both HTML formats open offline. The saved files are unencrypted.
+
+- **Management summary** produces a `BlindSpot-Summary` file from counts and recommendations. It excludes host names, accounts, addresses, paths, record IDs and search text. It uses the selected PCs and replay position. Audit coverage always describes the latest checks. Small totals, timing and the combination of signals can still be sensitive.
+- **HTML report** produces a `BlindSpot-Technical` file with detailed evidence, names and identifiers for the administrator. Text search and event type narrow the event table. They do not redact the review, source coverage or leads. Keep the detailed output private. The in-app print button also includes technical details.
+
 ## Review a sign-in
 
 Open **Investigation**, select a remote sign-in after failed attempts and choose **Review events after sign-in**. In the simulation, compare 03:45 UTC with the end of the replay. Select any step to inspect its source record. Use **All computers** for comparisons between machines. Reports include a summary for the latest qualifying sign-in and the first 60 related steps. The review observes the replay position and selected computer. Text and type filters apply only to the event list.

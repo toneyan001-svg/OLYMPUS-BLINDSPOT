@@ -50,10 +50,27 @@ with sync_playwright() as p:
     el('[data-action=end]').click()
     assert el('.case-report .trace-step').count()==6
     with page.expect_download() as complete:el('[data-action=report]').click()
+    assert complete.value.suggested_filename=='BlindSpot-Technical.html'
     html=Path(complete.value.path()).read_text()
     assert '0xb05' in html and 'budget.xlsx' in html and '53128' in html
     assert 'Content-Security-Policy' in html and '<script' not in html and '<button' not in html
     assert 'possibleHop' not in html and page.evaluate("t('hopNote')") in html
+    # The brief report is built from aggregates only. Verify the downloaded
+    # bytes rather than just the visible text (including active filters).
+    el('#host').select_option('PC-03')
+    el('#query').fill('PRIVATE_SEARCH_STRING')
+    for locale in ('ru','hy','en'):
+        el('#lang').select_option(locale)
+        with page.expect_download() as summary:el('[data-action=brief]').click()
+        assert summary.value.suggested_filename=='BlindSpot-Summary.html'
+        brief=Path(summary.value.path()).read_text()
+        assert page.evaluate("t('briefTitle')") in brief and page.evaluate("t('loginAfter')") in brief
+        assert '<b>51</b>' in brief and '<b>2</b>' in brief
+        assert '<script' not in brief and '<button' not in brief and 'Content-Security-Policy' in brief
+        for private in ('PRIVATE_SEARCH_STRING','PC-03','SERVER-01','demo-user','192.0.2.10','viewer.exe',
+                        'budget.xlsx','53128','0xa01','0xb05','#2101','2026-01-01 03:45:00 UTC'):
+            assert private not in brief,private
+    el('#query').fill('')
     el('#host').select_option('PC-03')
     assert el('.case-report .trace-step').count()==3
     el('#host').select_option('')
@@ -75,6 +92,10 @@ with sync_playwright() as p:
     with page.expect_download() as download: el('[data-action=report]').click()
     html=Path(download.value.path()).read_text()
     assert '&lt;img' in html and '<img' not in html
+    with page.expect_download() as summary:el('[data-action=brief]').click()
+    brief=Path(summary.value.path()).read_text()
+    assert 'onerror' not in brief and 'PC-0' not in brief and 'sample' not in brief
+    assert page.evaluate("t('noAudit')") in brief and '<b>10</b>' in brief
     with page.expect_download() as download: el('[data-action=save]').click()
     data=json.loads(Path(download.value.path()).read_text())
     assert hashlib.sha256(data['payload'].encode()).hexdigest()==data['sha256']
@@ -97,6 +118,11 @@ with sync_playwright() as p:
     assert page.evaluate("mode==='demo'&&!live")
     el('#switch').click()
     assert el('#stats strong').all_inner_texts()[0]=='1'
+    el('nav [data-action=reports]').click()
+    el('[data-action=brief]').click()
+    assert page.evaluate("window.request.startsWith('brief:<!doctype html>') && !window.request.includes('PC-03')")
+    el('[data-action=report]').click()
+    assert page.evaluate("window.request.startsWith('html:<!doctype html>') && window.request.includes('PC-03')")
     el('nav [data-action=files]').click()
     el('[data-action=watch]').click()
     assert page.evaluate('window.request')=='watch'

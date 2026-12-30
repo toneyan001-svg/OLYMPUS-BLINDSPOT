@@ -174,6 +174,26 @@ const Model = (() => {
     return {anchor,steps,candidates,failed:lead.evidence.length-1,first:lead.evidence[0],
       interrupted:stops.has(anchor.host),end:new Date(end).toISOString()};
   }
+  // This is a new, deliberately narrow output, never a redaction pass over
+  // the technical report. No field text from a row or host leaves this method.
+  function brief(hosts,rows,leads){
+    const result={machines:hosts.length,events:rows.length,leads:leads.length,
+      flagged:new Set(leads.map(l=>l.r.host)).size,unavailable:0,limited:0,empty:0,
+      missingChecks:0,rules:[]};
+    for(const h of hosts){
+      if(!h.checks.length)result.missingChecks++;
+      for(const c of h.checks){
+        if(c.status==='denied'||c.status==='error'||c.status==='missing')result.unavailable++;
+        else if(c.status==='limited'||c.skipped)result.limited++;
+        else if(!c.count)result.empty++;
+      }
+    }
+    for(const rule of ['threat','protection','cleared','sequence','burst']){
+      const matching=leads.filter(l=>l.rule===rule);
+      if(matching.length)result.rules.push({rule,count:matching.length,hosts:new Set(matching.map(l=>l.r.host)).size});
+    }
+    return result;
+  }
   function links(rows){
     const map=new Map();
     for(const r of rows) {
@@ -216,6 +236,6 @@ const Model = (() => {
     })}));
     return {rows,hosts,gap:false};
   }
-  return {limit,byteLimit,normalize,snapshot,parse,merge,investigate,follow,links,demo};
+  return {limit,byteLimit,normalize,snapshot,parse,merge,investigate,follow,brief,links,demo};
 })();
 if(typeof module!=='undefined')module.exports=Model;
