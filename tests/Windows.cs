@@ -15,7 +15,7 @@ using Olympus;
 // listener can be activated through a production invitation or the renderer.
 namespace Olympus {
     sealed partial class Desktop {
-        static void RunClients(Invitation[] cards,int port,bool burst=false) {
+        static void RunClients(Invitation[] cards,int port,string mode="single") {
             var clients=new List<Process>();
             var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ProcessAgent.exe");
             try {
@@ -29,7 +29,7 @@ namespace Olympus {
                     using(var pipe=clients[n].StandardInput) {
                         pipe.WriteLine(port.ToString(CultureInfo.InvariantCulture));
                         pipe.WriteLine(Convert.ToBase64String(Lan.Encode(cards[n])));
-                        pipe.WriteLine(burst?"burst":"single");
+                        pipe.WriteLine(mode);
                     }
                 }
                 var deadline=Stopwatch.StartNew();
@@ -49,6 +49,38 @@ namespace Olympus {
                     child.Dispose();
                 }
             }
+        }
+        // The preceding opt-out removed the old checkpoint. Keep the console
+        // in the tray and start a clean synthetic session for the capacity test.
+        async Task<bool> TestFullQueues(Invitation[] cards,string root) {
+            Disconnect();
+            await view.CoreWebView2.ExecuteScriptAsync("sessions.local=empty();render();true");
+            StartReceiver(IPAddress.Loopback,0);
+            TeamRequest("team:remember");
+            int port=hub.ActivePort;
+            var clock=Stopwatch.StartNew();
+            await Task.Run(()=>RunClients(cards,port,"full"));
+            var elapsed=clock.ElapsedMilliseconds;
+            if(Visible||!tray.Visible||seen.Count!=10||stats.Count!=10)return false;
+            const string exact="sessions.local.hosts.length===10 && sessions.local.rows.length===32000 && "+
+                "!sessions.local.gap && team.devices.length===10 && team.devices.every(d=>{"+
+                "const rows=sessions.local.rows.filter(r=>r.host===d.label);"+
+                "const ids=new Set(rows.map(r=>r.record));"+
+                "return agentStatus(d)==='online' && !d.audit.gap && d.audit.rows===3200 && "+
+                "d.audit.retry?.included===3200 && d.audit.retry.prior===3200 && "+
+                "rows.length===3200 && ids.size===3200 && ids.has('71001') && ids.has('90001') && ids.has('93199')})";
+            if(await view.CoreWebView2.ExecuteScriptAsync(exact)!="true")return false;
+            var bytes=new LocalStore(root).Read("history");
+            if(bytes==null||bytes.Length==0)return false;
+            await view.CoreWebView2.ExecuteScriptAsync("sessions.local=empty();render();true");
+            TeamRequest("team:init");
+            if(await view.CoreWebView2.ExecuteScriptAsync(exact)!="true")return false;
+            using(var process=Process.GetCurrentProcess()) {
+                Console.WriteLine("Full queues verified: ten test processes, 32000 rows, tray delivery ms {0}, checkpoint bytes {1}, console peak working set MiB {2}.",
+                    elapsed,bytes.Length,process.PeakWorkingSet64/1048576);
+            }
+            TeamRequest("team:forget");
+            return privateStore.Read("history")==null&&privateStore.Read("receiver-times")==null;
         }
         internal async Task<bool> TestDelivery(Snapshot sample,string root) {
             StartReceiver(IPAddress.Loopback,0);
@@ -150,7 +182,7 @@ namespace Olympus {
             TeamRequest("team:hide");
             try {
                 if(Visible||!tray.Visible)return false;
-                await Task.Run(()=>RunClients(cards,testPort,true));
+                await Task.Run(()=>RunClients(cards,testPort,"burst"));
                 var complete=await view.CoreWebView2.ExecuteScriptAsync(
                     "!historyProblem && team.devices.length===10 && team.devices.every(d=>d.audit?.rows===251 && "+
                     "d.audit.retry?.prior===251 && d.audit.retry.included===251 && !!d.audit.retriedAt && "+
@@ -173,7 +205,8 @@ namespace Olympus {
                 Console.WriteLine("Revocation, recycled label isolation and opt-out cleanup verified.");
                 Console.WriteLine("Tray burst verified: ten processes, 2510 rows, elapsed ms {0}, checkpoint bytes {1}.",
                     clock.ElapsedMilliseconds,history.Length);
-                return true;
+                cards[0]=next;
+                return await TestFullQueues(cards,root);
             } finally {Show();tray.Visible=false;}
 
         }

@@ -21,8 +21,10 @@ internal static class ProcessAgent {
             int port=Int32.Parse(input.ReadLine(),CultureInfo.InvariantCulture);
             phase=2;
             var card=Lan.Decode<Invitation>(Convert.FromBase64String(input.ReadLine()));
-            bool burst=input.ReadLine()=="burst";
-            int expected=burst?251:1;
+            var mode=input.ReadLine();
+            bool burst=mode=="burst",full=mode=="full";
+            if(!burst&&!full&&mode!="single")return 10;
+            int expected=full?Outbox.Capacity:burst?251:1;
             phase=3;
             var store=new LocalStore(root);
             using(store.Acquire(true)) {
@@ -34,9 +36,20 @@ internal static class ProcessAgent {
                 var audit=new Snapshot{host="SYNTHETIC",at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)};
                 foreach(var q in Collector.Queries)
                     audit.checks.Add(new Check{channel=q.Channel,group=q.Group,
-                        count=q.Group=="login"?1:burst&&q.Channel=="Security"&&q.Group=="process"?250:0});
+                        count=q.Group=="login"?1:full&&q.Group=="failed"?249:
+                            burst&&q.Channel=="Security"&&q.Group=="process"?250:0});
                 audit.rows.Add(new Row{host=audit.host,time=audit.at,kind="remote",channel="Security",
                     code=4624,record=burst?"71002":"71001",account="LAB\\synthetic",source="192.0.2.10",logon="0xc01"});
+                if(full) {
+                    // Prior queued rows cover multiple scans. Each scan's
+                    // source summary only describes its own latest matches.
+                    var now=DateTime.UtcNow;
+                    for(int i=1;i<Outbox.Capacity;i++)audit.rows.Add(new Row {
+                        host=audit.host,time=now.AddSeconds(-i).ToString("o",CultureInfo.InvariantCulture),
+                        kind="failed",channel="Security",code=4625,account="LAB\\test",
+                        record=(90000+i).ToString(CultureInfo.InvariantCulture)
+                    });
+                }
                 if(burst) {
                     string path="C:\\Lab\\Թեստ-"+new String('界',290)+"-пример.exe";
                     for(int i=0;i<250;i++)audit.rows.Add(new Row {
@@ -50,7 +63,8 @@ internal static class ProcessAgent {
                 if(offline.delivered)return 13;
             }
             // Reopen from the protected pairing and queue, as the agent does
-            // after a restart. A second identical scan must preserve the exact count.
+            // after a restart. A fresh scan overlapping all or part of the
+            // queue must preserve the exact count.
             phase=7;
             store=new LocalStore(root);
             using(store.Acquire(true)) {
@@ -59,6 +73,7 @@ internal static class ProcessAgent {
                 phase=8;
                 var audit=box.Pending();
                 if(audit==null||audit.rows.Count!=expected||box.Last()!="")return 14;
+                if(full)audit.rows=audit.rows.GetRange(0,250);
                 phase=9;
                 var sent=box.Transfer(audit,CancellationToken.None,
                     (a,s,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,s,c));
