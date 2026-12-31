@@ -137,8 +137,19 @@ function leadPanel(n){
   (leads.length?leads.slice(0,n).map(({rule,r},i)=>'<button class="lead" data-lead="'+i+'"><h3 class="amber">'+leadLabel(leads[i])+'</h3><small>'+esc(r.host)+' · '+stamp(r.time)+' UTC</small><p>'+reason(rule)+'</p></button>').join(''):emptyView('quiet'))+
   (!small?more(leads.length,n):'')+'<p class="pad muted">'+t('unknown')+'</p></div>';
 }
+function coverageLoss(h){
+  if(!Model.hasLoss(h))return '';
+  const lines=[];
+  if(h.queueGap)lines.push(t('queueHistoryGap'));
+  if(h.watchGap)lines.push(t('watcherHistoryGap'));
+  for(const field of ['rowLimitAt','byteLimitAt']){
+    if(h[field])lines.push(t(field)+' · '+esc(h[field]));
+  }
+  return '<div class="loss-note notice"><strong>'+t('partialHistory')+'</strong><ul>'+
+    lines.map(line=>'<li>'+line+'</li>').join('')+'</ul></div>';
+}
 function coverage(h){
-  return '<div class="panel">'+head(esc(h.host),stamp(h.at)+' UTC')+'<table><thead><tr>'+['check','status','events','oldest'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+h.checks.map(c=>{
+  return '<div class="panel">'+head(esc(h.host),stamp(h.at)+' UTC')+coverageLoss(h)+'<table><thead><tr>'+['check','status','events','oldest'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+h.checks.map(c=>{
     const state=c.status==='ok'?(c.skipped?'limited':c.count?'ok':'none'):c.status;
     return '<tr><td>'+label(c.group)+'<small>'+esc(c.channel)+'</small></td><td><span class="chip '+(state==='ok'?'good':state==='none'||state==='limited'?'warn':'bad')+'">'+t(state)+'</span></td><td>'+c.count+(c.skipped?'<small>'+t('skipped')+' '+c.skipped+'</small>':'')+'</td><td>'+stamp(c.oldest)+'</td></tr>';
   }).join('')+'</tbody></table></div>';
@@ -233,7 +244,8 @@ function play(){
 }
 function addRows(s,rows){
   const result=Model.merge(s.rows,rows);
-  s.rows=result.rows;s.gap=s.gap||result.gap;
+  Model.markEvictions(s.hosts,result);
+  s.rows=result.rows;s.gap=s.gap||result.gap||s.hosts.some(Model.hasLoss);
 }
 const pendingHashes=new Map();
 let hashId=0;
@@ -274,11 +286,12 @@ async function importFiles(files){
       const envelope=JSON.parse(await f.text());
       if(typeof envelope.payload!=='string'||(await sha(envelope.payload))!==envelope.sha256)throw Error();
       const s=Model.parse(JSON.parse(envelope.payload));
-      for(const h of s.hosts) if(!hosts.has(h.host)||h.at>hosts.get(h.host).at)hosts.set(h.host,h);
-      data.gap=data.gap||s.gap; addRows(data,s.rows);
+      for(const h of s.hosts)hosts.set(h.host,Model.combineHost(hosts.get(h.host),h,true));
+      if(hosts.size>1000)throw Error();
+      data.hosts=[...hosts.values()];
+      data.gap=data.gap||s.gap;addRows(data,s.rows);
     }
-    if(hosts.size>1000)throw Error();
-    data.hosts=[...hosts.values()]; sessions.data=data;switchMode('data');
+    sessions.data=data;switchMode('data');
   }catch{toast(t('bad'));}
 }
 function reportShell(title,scope,body){
@@ -319,7 +332,7 @@ function briefReport(){
   // fragment, a host label, a query, a lead title or a technical event here.
   const scope=[t(mode),cursor===null?t('allRecorded'):stamp(new Date(cursor).toISOString())+' UTC'].join(' · ');
   const coverage=metrics([['unavailableChecks',data.unavailable],['limited',data.limited],
-    ['emptyChecks',data.empty],['noAudit',data.missingChecks]]);
+    ['emptyChecks',data.empty],['noAudit',data.missingChecks],['affectedByGaps',data.affectedByGaps]]);
   const actions=data.rules.map(({rule,count,hosts})=>'<article><h3>'+t(rule==='sequence'?'loginAfter':rule)+'</h3>'+
     '<small>'+t('leads')+' · '+count+' &nbsp; '+t('pcs')+' · '+hosts+'</small><p>'+reason(rule)+'</p></article>').join('');
   const flags=[mode==='demo'?t('sim'):mode==='data'?t('imported'):'',session().gap?t('gap'):'',
@@ -402,16 +415,30 @@ native?.addEventListener('message',({data:m})=>{
         }
       }
       if(!validated.length)return;
-      addRows(s,incoming);
       for(const {machine,gap} of validated){
+        if(remote&&gap)machine.queueGap=true;
+        const previous=s.hosts.find(h=>h.host===machine.host);
+        const current=Model.combineHost(previous,machine);
         const other=s.hosts.filter(h=>h.host!==machine.host);
-        s.hosts=remote?[...other,machine]:[machine,...other];
+        s.hosts=remote?[...other,current]:[current,...other];
         s.gap=s.gap||gap;
       }
+      addRows(s,incoming);
       persist(remote?validated.map(v=>v.receipt).join(','):null);
     }else if(m.type==='files'){
-      addRows(s,m.rows.map(Model.normalize));
-      s.gap=s.gap||m.gap;persist();
+      const records=m.rows.map(Model.normalize);
+      const name=m.host||records[0]?.host;
+      if(name){
+        if(records.some(r=>r.host!==name))throw Error();
+        let local=s.hosts.find(h=>h.host===name);
+        if(!local){
+          local=Model.snapshot({host:name,at:new Date().toISOString(),checks:[]});
+          s.hosts.unshift(local);
+        }
+        if(m.gap)local.watchGap=true;
+      }
+      addRows(s,records);
+      s.gap=s.gap||!!m.gap;persist();
     }else if(m.type==='folder'){folder=m.path;}
     else if(m.type==='saved'){toast(t('saved'));return;}
     else if(m.type==='error'){scan=false;toast(t('failedScan'));}

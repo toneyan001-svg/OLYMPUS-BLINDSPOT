@@ -195,7 +195,7 @@ namespace Olympus {
                 if(pending.Count==0&&!dropped) return;
                 rows=pending.ToArray(); pending.Clear(); gap=dropped; dropped=false;
             }
-            Send(new {type="files",rows,gap});
+            Send(new {type="files",host=Environment.MachineName,rows,gap});
         }
     }
 }

@@ -85,3 +85,5 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 @media(min-width:761px) and (max-width:1150px){
   html:lang(hy) nav button{font-size:12px;gap:5px;padding-inline:6px}
 }
+.loss-note{padding:14px 18px;color:#ffd195;background:#2c221a;overflow-wrap:anywhere}
+.loss-note ul{margin:6px 0 0;padding-left:18px;line-height:1.6}

@@ -203,3 +203,19 @@ Object.assign(messages,{
    'The selected address is no longer on this PC. Check the network, stop receiving and select a current IP. If it changed, update each agent and verify the fingerprint.',
    'Ընտրված հասցեն այլևս այս սարքինը չէ։ Ստուգեք ցանցը, դադարեցրեք ընդունումը և ընտրեք գործող IP։ Եթե այն փոխվել է, թարմացրեք գործակալների հասցեն և ստուգեք մատնահետքը։'],
 });
+Object.assign(messages,{
+ partialHistory:['Неполная история этого ПК','Incomplete history for this PC','Այս սարքի պատմությունը թերի է'],
+ affectedByGaps:['ПК с известными пропусками','PCs with known gaps','Հայտնի բացերով սարքեր'],
+ queueHistoryGap:['Агент сообщил о пропуске при отправке очереди. Сверьте записи с журналом на рабочем ПК.',
+   'The agent reported a gap in its queue. Compare the source log on the workstation.',
+   'Գործակալը հաղորդել է հերթի բացերի մասին։ Համեմատեք սկզբնական մատյանի հետ։'],
+ watcherHistoryGap:['При наблюдении за папкой терялись события. Проверьте исходные файлы и журнал доступа.',
+   'Folder monitoring lost events. Review the original files and access log.',
+   'Պանակի դիտարկման ժամանակ դեպքեր են բաց թողնվել։ Ստուգեք ֆայլերն ու հասանելիության մատյանը։'],
+ rowLimitAt:['Достигнут лимит в 35 000 записей. Время последней исключённой записи',
+   'The 35,000-row limit was reached. Latest omitted event',
+   'Լրացել է 35 000 գրառման սահմանը։ Վերջին բաց թողնված դեպքը'],
+ byteLimitAt:['Достигнут лимит в 20 МиБ. Время последней исключённой записи',
+   'The 20 MiB limit was reached. Latest omitted event',
+   'Լրացել է 20 ՄիԲ սահմանը։ Վերջին բաց թողնված դեպքը'],
+});

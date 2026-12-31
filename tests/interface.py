@@ -180,6 +180,13 @@ with sync_playwright() as p:
     assert el('.saved-receipt').count()==0
     el('[data-audit="PC-42"]').click()
     assert el('#host').input_value()=='PC-42' and el('#content tbody tr').count()==10
+    page.evaluate("""receive({data:{...batch,snapshot:{...batch.snapshot,gap:true}}});
+                     receive({data:batch})""")
+    assert el('.loss-note').count()==1 and page.evaluate("document.querySelector('.loss-note').textContent.includes(t('queueHistoryGap'))")
+    el('#host').select_option('PC-03')
+    assert el('.loss-note').count()==0
+    page.evaluate("receive({data:{type:'files',host:'PC-03',rows:[],gap:true}})")
+    assert page.evaluate("document.querySelector('.loss-note').textContent.includes(t('watcherHistoryGap'))")
     el('nav [data-action=agents]').click()
     el('[data-peer="PC-42"]').click()
     assert el('#host').input_value()=='PC-42'
@@ -190,6 +197,8 @@ with sync_playwright() as p:
     assert (key,ticket)==('receipt','t2')
     case=json.loads(saved)
     assert len(case['hosts'])==2 and len(case['rows'])==52 and case['demo'] is False
+    assert case['gap'] and {h['host'] for h in case['hosts'] if h.get('queueGap')}=={'PC-42'}
+    assert {h['host'] for h in case['hosts'] if h.get('watchGap')}=={'PC-03'}
     page.evaluate("receive({data:{type:'historyFailure'}});receive({data:batch})")
     assert page.evaluate("window.request")=='reject:t1'
     page.evaluate("""()=>{
@@ -208,6 +217,13 @@ with sync_playwright() as p:
     page.reload()
     page.evaluate("payload=>receive({data:{type:'restore',payload}})",saved)
     assert el('#stats strong').all_inner_texts()[:2]==['2','52']
+    el('nav [data-action=coverage]').click()
+    assert el('.loss-note').count()==2
+    el('nav [data-action=reports]').click()
+    el('[data-action=report]').click()
+    assert page.evaluate("window.request.includes(t('queueHistoryGap')) && window.request.includes(t('watcherHistoryGap'))")
+    el('[data-action=brief]').click()
+    assert page.evaluate("window.request.includes(t('affectedByGaps')) && !window.request.includes('PC-42')")
     page.evaluate("receive({data:{type:'restore',payload:'{broken'}})")
     assert page.evaluate("window.request")=='team:invalid'
     assert el('#stats strong').all_inner_texts()[:2]==['2','52']

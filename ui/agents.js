@@ -11,6 +11,9 @@ function auditStatus(device){
   if(!a||!device.last)return '—';
   const flags=[];
   if(a.gap)flags.push(t('batchGap'));
+  const h=sessions.local.hosts.find(h=>h.host===device.label);
+  if(h&&Model.hasLoss(h)&&(!a.gap||h.rowLimitAt||h.byteLimitAt||h.watchGap))
+    flags.push(t('partialHistory'));
   if(a.unavailable)flags.push(t('unavailableChecks')+' · '+a.unavailable);
   if(a.limited)flags.push(t('limited')+' · '+a.limited);
   if(a.empty)flags.push(t('emptyChecks')+' · '+a.empty);

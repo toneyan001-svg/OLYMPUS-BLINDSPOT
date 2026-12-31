@@ -51,7 +51,34 @@ const Model = (() => {
     });
     const host=string(s.host);
     assert(host.trim());
-    return {host,at:iso(s.at),checks};
+    const result={host,at:iso(s.at),checks};
+    // These fields are optional in v1. Never infer the affected computer
+    // solely from a legacy session-wide flag.
+    for(const k of ['queueGap','watchGap']){
+      if(s[k]!==undefined)assert(typeof s[k]==='boolean');
+      if(s[k])result[k]=true;
+    }
+    for(const k of ['rowLimitAt','byteLimitAt'])if(s[k]!==undefined)result[k]=iso(s[k]);
+    return result;
+  }
+  function hasLoss(h){return !!(h.queueGap||h.watchGap||h.rowLimitAt||h.byteLimitAt);}
+  function combineHost(old,next,importing=false){
+    if(!old)return next;
+    assert(old.host===next.host);
+    const result={...(importing&&old.at>=next.at?old:next)};
+    for(const k of ['queueGap','watchGap'])if(old[k]||next[k])result[k]=true;
+    for(const k of ['rowLimitAt','byteLimitAt']){
+      const latest=[old[k],next[k]].filter(Boolean).sort().pop();
+      if(latest)result[k]=latest;
+    }
+    return result;
+  }
+  function markEvictions(hosts,result){
+    if(!result.gap)return;
+    for(const h of hosts){
+      const at=result.evicted.get(h.host);
+      if(at&&(!h[result.budget]||at>h[result.budget]))h[result.budget]=at;
+    }
   }
   function parse(data){
     assert(data && data.format==='olympus-v1' && data.demo===false && Array.isArray(data.rows) &&
@@ -60,7 +87,8 @@ const Model = (() => {
     const names=new Set(hosts.map(h=>h.host));
     assert(names.size===hosts.length && rows.every(r=>names.has(r.host)));
     const ordered=merge([],rows);
-    return {hosts,rows:ordered.rows,gap:!!data.gap||ordered.gap};
+    markEvictions(hosts,ordered);
+    return {hosts,rows:ordered.rows,gap:!!data.gap||ordered.gap||hosts.some(hasLoss)};
   }
   function merge(old,added){
     const seen=new Map();
@@ -68,7 +96,10 @@ const Model = (() => {
       const item=index(row);
       if(!seen.has(item.key))seen.set(item.key,item);
     }
-    const ordered=[...seen.values()].sort((a,b)=>a.row.time<b.row.time?-1:a.row.time>b.row.time?1:0);
+    // Deterministic tie-breaking keeps replayed equal-time rows from
+    // displacing a different set at the retention boundary on each retry.
+    const ordered=[...seen.values()].sort((a,b)=>a.row.time<b.row.time?-1:a.row.time>b.row.time?1:
+      a.key<b.key?-1:a.key>b.key?1:0);
     const rows=[];
     let used=0;
     for(let i=ordered.length-1;i>=0&&rows.length<limit;i--){
@@ -76,7 +107,15 @@ const Model = (() => {
       if(used>byteLimit)break;
       rows.push(ordered[i].row);
     }
-    return {rows:rows.reverse(),gap:rows.length<ordered.length};
+    const excluded=ordered.length-rows.length,evicted=new Map();
+    // Record the latest excluded timestamp per host. Counting evicted
+    // rows cumulatively would count repeated uploads of the same row.
+    for(let i=0;i<excluded;i++){
+      const {host,time}=ordered[i].row;
+      evicted.set(host,time);
+    }
+    return {rows:rows.reverse(),gap:excluded>0,evicted,
+      budget:excluded===0?null:rows.length===limit?'rowLimitAt':'byteLimitAt'};
   }
   // Rules operate on structured, ordered fields only. Never infer identity from a label.
   function investigate(rows) {
@@ -179,7 +218,7 @@ const Model = (() => {
   function brief(hosts,rows,leads){
     const result={machines:hosts.length,events:rows.length,leads:leads.length,
       flagged:new Set(leads.map(l=>l.r.host)).size,unavailable:0,limited:0,empty:0,
-      missingChecks:0,rules:[]};
+      missingChecks:0,affectedByGaps:hosts.filter(hasLoss).length,rules:[]};
     for(const h of hosts){
       if(!h.checks.length)result.missingChecks++;
       for(const c of h.checks){
@@ -236,6 +275,6 @@ const Model = (() => {
     })}));
     return {rows,hosts,gap:false};
   }
-  return {limit,byteLimit,normalize,snapshot,parse,merge,investigate,follow,brief,links,demo};
+  return {limit,byteLimit,normalize,snapshot,parse,merge,combineHost,markEvictions,hasLoss,investigate,follow,brief,links,demo};
 })();
 if(typeof module!=='undefined')module.exports=Model;

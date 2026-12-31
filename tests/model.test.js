@@ -38,6 +38,10 @@ test('retain newest records when capacity is reached',()=>{
   const records=Array.from({length:m.limit+1},(_,i)=>({...sample.rows[0],record:String(i)}));
   const merged=m.merge([],records);
   assert(merged.gap);assert.equal(merged.rows.length,m.limit);
+  assert.equal(merged.budget,'rowLimitAt');
+  assert.deepEqual([...merged.evicted],[[sample.rows[0].host,sample.rows[0].time]]);
+  const retry=m.merge(merged.rows,records.slice().reverse());
+  assert.deepEqual(retry.rows.map(r=>r.record),merged.rows.map(r=>r.record));
 });
 
 test('ten full queues plus a local scan survive a checkpoint and duplicate retry',()=>{
@@ -61,6 +65,11 @@ test('escaped Unicode rows use a byte budget and evict the oldest with an explic
   const result=m.merge([],rows);
   assert(result.gap && result.rows.length>0 && result.rows.length<rows.length);
   assert.equal(result.rows.at(-1).record,'8999');
+  assert.equal(result.budget,'byteLimitAt');
+  const hosts=sample.hosts.map(h=>({...h}));
+  m.markEvictions(hosts,result);
+  assert.equal(hosts[0].byteLimitAt,rows[rows.length-result.rows.length-1].time);
+  assert.equal(m.hasLoss(hosts[1]),false);
   assert.equal(result.rows[0].record,String(rows.length-result.rows.length));
   assert(Buffer.byteLength(JSON.stringify(JSON.stringify(result.rows)))<=m.byteLimit);
 });
@@ -138,4 +147,37 @@ test('management aggregation includes only counts and fixed rule IDs',()=>{
   const unknown=m.brief([{host:'name',checks:[]}],[],[]);
   assert.equal(unknown.missingChecks,1);assert.equal(unknown.events,0);
   assert.equal(unknown.leads,0);assert.equal(unknown.unavailable,0);
+});
+
+test('retention identifies only the affected hosts and keeps the latest omission per budget',()=>{
+  const [a,b]=sample.hosts.map(h=>({...h}));
+  const c={...a,host:'OTHER'};
+  const old=sample.rows.slice(0,3).map((r,i)=>({...r,host:i?b.host:a.host}));
+  const kept=Array.from({length:m.limit},(_,i)=>({...sample.rows[47],record:String(i),host:c.host}));
+  const merged=m.merge(old,kept);
+  m.markEvictions([a,b,c],merged);
+  assert.equal(a.rowLimitAt,old[0].time);
+  assert.equal(b.rowLimitAt,old[2].time);
+  assert(!m.hasLoss(c));
+  m.markEvictions([a,b,c],{gap:true,evicted:new Map([[b.host,old[1].time]]),budget:'rowLimitAt'});
+  assert.equal(b.rowLimitAt,old[2].time);
+  const roundTrip=m.parse(JSON.parse(JSON.stringify({...session,hosts:[a,b,c],rows:[]})));
+  assert(roundTrip.gap);
+  assert.equal(m.brief(roundTrip.hosts,[],[]).affectedByGaps,2);
+});
+test('gap causes combine across scans and imported snapshots without downgrading latest checks',()=>{
+  const a={...sample.hosts[0],rowLimitAt:sample.rows[0].time,queueGap:true};
+  const b={...a,at:'2026-01-02T10:00:00.000Z',checks:[],watchGap:true,queueGap:false,byteLimitAt:sample.rows[5].time};
+  delete b.rowLimitAt;
+  const combined=m.combineHost(b,a,true);
+  assert.equal(combined.at,b.at);
+  assert.equal(combined.checks.length,0);
+  assert(combined.watchGap&&combined.queueGap&&combined.rowLimitAt===a.rowLimitAt&&combined.byteLimitAt===b.byteLimitAt);
+  assert.deepEqual(m.combineHost(a,b,true),combined);
+  assert.deepEqual(m.combineHost(a,b),combined);
+  assert.throws(()=>m.combineHost(a,sample.hosts[1]));
+  for(const invalid of [{queueGap:'yes'},{watchGap:1},{rowLimitAt:'<img src=x>'},{byteLimitAt:'today'}])
+    assert.throws(()=>m.snapshot({...a,...invalid}));
+  const legacy=m.parse({...session,gap:true});
+  assert(legacy.gap&&legacy.hosts.every(h=>!m.hasLoss(h)));
 });
