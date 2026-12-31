@@ -19,12 +19,54 @@ class ArchiveTests {
     static void Check(bool ok,string name){
         if(!ok)throw new Exception("Archive check failed: "+name);
     }
+    // Advance the supplied UTC clock, not the Windows system clock. Late
+    // records cross midnight and must expire by event day, not delivery day.
+    static void Calendar(string file){
+        var epoch=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
+        var origin=new DateTime(2028,2,15,0,0,0,DateTimeKind.Utc);
+        Func<int,long> start=d=>(long)(origin.AddDays(d)-epoch).TotalMilliseconds;
+        var archive=new EventArchive(file);
+        Row[] pending=new Row[0];
+        try {
+            for(int day=0;day<35;day++){
+                var now=origin.AddDays(day).AddHours(22);
+                var rows=Enumerable.Range(0,4000).Select(i=>new Row{
+                    host="SYNTH-"+(i%100),record=(day*4000+i).ToString(CultureInfo.InvariantCulture),
+                    kind="process",code=4688,channel="Security",detail="synthetic",
+                    time=now.Date.AddSeconds(i).ToString("yyyy-MM-ddTHH:mm:ss.fffZ",CultureInfo.InvariantCulture)
+                }).ToArray();
+                archive=new EventArchive(file);
+                // One host reports yesterday's events after a restart.
+                var late=day<34?rows.Where((r,i)=>i%100==99).ToArray():new Row[0];
+                var onTime=rows.Except(late).Reverse().ToArray();
+                archive.Update(now,day==0?30:0,onTime);
+                if(pending.Length!=0)archive.Update(now,0,pending);
+                var status=archive.Update(now,0,onTime.Take(100).ToArray());
+                Check(!status.trimmed&&status.rows==Math.Min(day+1,30)*4000-late.Length,"daily total");
+                if(day>0){
+                    var window=archive.Read(now,start(day-1),1440);
+                    Check(!window.wide&&window.rows.Count==4000&&
+                        window.rows.GroupBy(r=>r.host).Count(g=>g.Count()==40)==100&&
+                        window.rows.Select(r=>Int32.Parse(r.record,CultureInfo.InvariantCulture)).OrderBy(i=>i)
+                        .SequenceEqual(Enumerable.Range((day-1)*4000,4000)),"recovered identities");
+                }
+                if(day>=30)Check(archive.Read(now,start(day-30),1440).rows.Count==0,"expired day");
+                pending=late;
+            }
+            var last=origin.AddDays(34).AddHours(23);
+            Check(archive.Update(last,7).rows==28000&&archive.Update(last,1).rows==4000,"shorter policies");
+            Check(archive.Update(last,30).rows==4000,"longer policy cannot recover expired events");
+            Check(archive.Update(last.AddDays(30)).rows==0,"expiry after idle period");
+            Console.WriteLine("Archive calendar OK: 35 simulated UTC days, 100 labels, 140000 unique events, delayed batches, leap day, retries and 30/7/1 retention.");
+        }finally{archive.Erase();}
+    }
     static void Main(){
         var folder=Path.Combine(Path.GetTempPath(),"BlindSpot-test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         string file=Path.Combine(folder,"archive.db");
         var a=new EventArchive(file);
         try {
+            Calendar(Path.Combine(folder,"calendar.db"));
             Check(a.Update(Now).days==0&&!File.Exists(file),"off by default");
             Check(a.Update(Now,7,Batch(0,500,-2)).rows==500,"initial");
             for(int i=0;i<36;i++)a.Update(Now,0,Batch(i*1000,1000));

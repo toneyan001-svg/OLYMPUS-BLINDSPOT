@@ -4,6 +4,10 @@
 
 Start by comparing the latest main SHA, [README](../README.md), [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) and [public prereleases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases). A successful Windows job tests that commit. Check the release job separately for publication. Actions artifacts expire after 14 days. Never replace a published tag or its assets.
 
+## Beta 5 verification
+
+Check [GitHub provenance and signing boundaries](SIGNING.md) for each release file. The missing-credential test must stop both the build and NSIS uninstaller hook. The archive test exercises a 35-day virtual calendar, replay after midnight and a retention change. It does not establish 35 days of continuous operation. [Request synthetic-case feedback](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/issues/new?template=demo.yml) without uploading real logs.
+
 ## Beta 3 verification
 
 Check [the new controls](BETA3.md) with the synthetic case. The workflow now checks the archive and parser on Windows Server 2022 and 2025 runners and exercises the viewer and hosted tour separately. Verify the ten-agent archive count and the independent queue tests. The physical LAN, reboot, signing, independent review and license decisions below remain open. Reconcile the scoring thresholds against a labeled set of permitted work before claiming any field precision.

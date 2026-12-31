@@ -14,7 +14,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("BLINDSPOT")]
 [assembly: AssemblyCompany("OLYMPUS")]
-[assembly: AssemblyVersion("0.3.0.4")]
+[assembly: AssemblyVersion("0.3.0.5")]
 
 namespace Olympus {
     sealed partial class Desktop:Form {
@@ -28,7 +28,7 @@ namespace Olympus {
         long sequence;
         const string Ui="https://olympus.invalid/index.html";
         internal Action<string> Diagnostic=delegate {};
-        const string Title="BLINDSPOT 0.3.0 Beta 4";
+        const string Title="BLINDSPOT 0.3.0 Beta 5";
         [STAThread]
         static void Main() {
             Application.EnableVisualStyles();

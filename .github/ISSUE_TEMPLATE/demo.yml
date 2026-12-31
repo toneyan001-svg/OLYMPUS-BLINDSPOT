@@ -1,0 +1,53 @@
+name: Feedback on the sample case
+description: Help improve BLINDSPOT using only the built-in simulation.
+title: "[Demo] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Use the [simulation](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/) only.
+        Never include real event data, screenshots of private systems, invitation files, addresses, keys or personal information.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Interface language
+      options: [English, Русский, Հայերեն]
+    validations:
+      required: true
+  - type: dropdown
+    id: task
+    attributes:
+      label: Which step did you try?
+      options:
+        - Find the successful sign-in
+        - Distinguish session evidence from events nearby in time
+        - Compare the two computers
+        - Rewind the timeline
+        - Another simulation task
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Did you complete this task?
+      options:
+        - Yes, without help
+        - Yes, after reading the guide
+        - I got stuck
+        - The result looked incorrect
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+      description: Give the smallest steps to reproduce it in the sample case.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public information only
+      options:
+        - label: I used synthetic data and removed all private information.
+          required: true

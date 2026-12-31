@@ -1,14 +1,18 @@
 ﻿Unicode true
 !include "MUI2.nsh"
-Name "BLINDSPOT 0.3.0 Public Beta 4"
+Name "BLINDSPOT 0.3.0 Public Beta 5"
 OutFile "..\build\BlindSpot-0.3.0-Setup.exe"
 RequestExecutionLevel user
+!ifdef BLINDSPOT_SIGN
+  ; makensis runs relative to this script. Fail compilation on any signing error.
+  !uninstfinalize 'pwsh.exe -NoProfile -NonInteractive -File "authenticode.ps1" -Thumbprint "${BLINDSPOT_SIGN}" -FilePath "%1"' = 0
+!endif
 InstallDir "$LOCALAPPDATA\Programs\OlympusBlindSpot"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.3.0.4"
+VIProductVersion "0.3.0.5"
 VIAddVersionKey "ProductName" "BLINDSPOT"
-VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 4 x64 Setup"
+VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 5 x64 Setup"
 VIAddVersionKey "FileVersion" "0.3.0"
 VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
 !define MUI_ICON "..\build\olympus.ico"

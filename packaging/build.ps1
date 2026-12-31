@@ -1,7 +1,19 @@
-param([switch]$Test, [switch]$Setup)
+param(
+    [switch]$Test,
+    [switch]$Setup,
+    [ValidatePattern('^[A-Fa-f0-9]{40}$')]
+    [string]$SigningThumbprint
+)
 $ErrorActionPreference = "Stop"
 Set-Location "$PSScriptRoot\.."
 function Check-Result { if ($LASTEXITCODE -ne 0) { throw "Command exited with $LASTEXITCODE" } }
+$signing = $PSBoundParameters.ContainsKey('SigningThumbprint')
+if ($signing) {
+    if (!$Setup -or $Test) { throw 'Use -Setup on a clean checkout after the separate test run.' }
+    if (!$SigningThumbprint) { throw 'Explicit signing requires a certificate thumbprint.' }
+    & .\packaging\authenticode.ps1 -Thumbprint $SigningThumbprint
+    if (Test-Path -LiteralPath build) { throw 'Start a signed build in a fresh checkout without build/.' }
+}
 New-Item -ItemType Directory -Force -Path build\app | Out-Null
 $version = "1.0.3537.50"
 $zip = "build\webview.zip"
@@ -67,6 +79,24 @@ if ($Test) {
     } finally { Remove-Item build\app\Smoke.exe,build\app\ProcessAgent.exe }
 }
 if ($Setup) {
-    & "$([Environment]::GetFolderPath('ProgramFilesX86'))\NSIS\makensis.exe" packaging\setup.nsi
+    $defines = @()
+    if ($signing) {
+        foreach ($name in 'BlindSpot.exe','BlindSpotAgent.exe','Snapshot.exe') {
+            & .\packaging\authenticode.ps1 -Thumbprint $SigningThumbprint -FilePath "build\app\$name"
+        }
+        $defines = @("/DBLINDSPOT_SIGN=$SigningThumbprint")
+    }
+    & "$([Environment]::GetFolderPath('ProgramFilesX86'))\NSIS\makensis.exe" @defines packaging\setup.nsi
     Check-Result
+    if ($signing) {
+        $setupName = 'BlindSpot-0.3.0-Setup.exe'
+        & .\packaging\authenticode.ps1 -Thumbprint $SigningThumbprint -FilePath "build\$setupName"
+        # Emit a manifest only after every signature and timestamp passed.
+        $paths = @($setupName) + @(Get-ChildItem build\app -File | Sort-Object Name | ForEach-Object { 'app/' + $_.Name })
+        $lines = foreach ($path in $paths) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path build $path) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $path"
+        }
+        [IO.File]::WriteAllLines((Join-Path (Resolve-Path build).Path 'SHA256SUMS.txt'),[string[]]$lines,[Text.Encoding]::ASCII)
+    }
 }

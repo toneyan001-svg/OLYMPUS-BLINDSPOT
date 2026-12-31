@@ -71,7 +71,7 @@ function Assert-BusyProfile([string]$role) {
 Assert-InstalledFiles
 foreach ($name in @('BlindSpot.exe','BlindSpotAgent.exe','Snapshot.exe')) {
     $assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $dest $name))
-    if ($assembly.Version.ToString() -ne '0.3.0.4' -or $assembly.ProcessorArchitecture -ne 'Amd64') {
+    if ($assembly.Version.ToString() -ne '0.3.0.5' -or $assembly.ProcessorArchitecture -ne 'Amd64') {
         throw "Unexpected Windows build version or processor architecture in $name"
     }
 }

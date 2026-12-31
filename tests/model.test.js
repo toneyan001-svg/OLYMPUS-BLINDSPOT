@@ -374,3 +374,38 @@ test('manual review uses a successful sign-in without inventing attempts or cros
   assert.deepEqual(review.steps.map(s=>s.basis),['loginFact','sameSession']);
   assert.equal(m.investigate([r]).length,0);
 });
+
+test('UTC import rejects calendar rollover and keeps valid leap days',()=>{
+  for(const time of ['2025-02-29T10:00:00Z','2026-04-31T03:14:00.000Z','2026-12-31T24:00:00Z']){
+    assert.throws(()=>m.normalize({...sample.rows[0],time}),/Invalid snapshot/);
+    assert.throws(()=>m.snapshot({...sample.hosts[0],at:time}),/Invalid snapshot/);
+  }
+  const time='2028-02-29T23:59:59.1234567Z';
+  assert.equal(m.normalize({...sample.rows[0],time}).time,'2028-02-29T23:59:59.123Z');
+});
+test('checksum, signature and sync companions stay visible without an elevated suffix alert',()=>{
+  for(const source of ['sysmon','watcher']){
+    for(const extension of ['md5','sha1','sha224','sha256','sha384','sha512','sig','asc','p7s','filepart','icloud','locked']){
+      const rows=changedNames(25,source).map(r=>({...r,detail:r.detail.replace('locked',extension.toUpperCase())}));
+      const results=m.investigate(rows).map(a=>a.rule);
+      assert.equal(results.includes('suffix'),extension==='locked',source+' '+extension);
+      assert.equal(results.includes('burst'),source==='watcher');
+    }
+  }
+});
+test('file burst counts canonical Windows paths and includes the latest triggering row',()=>{
+  const rows=changedNames(23);
+  const repeat={...rows[19],detail:rows[0].detail.replaceAll('/','\\').toUpperCase()};
+  const leads=input=>m.investigate(input).filter(a=>a.rule==='burst');
+  assert.equal(leads([...rows.slice(0,19),repeat]).length,0);
+  const changed={...repeat,time:new Date(Date.parse(rows[0].time)+30001).toISOString(),
+    detail:rows[1].detail};
+  const alerts=leads([...rows,changed]);
+  assert.equal(alerts.length,1);
+  const series=changedNames(55);
+  series[50]={...series[50],detail:series[25].detail};
+  const second=leads(series)[0];
+  assert.equal(second.r,series[50]);
+  assert.equal(second.evidence.at(-1),second.r);
+  assert.equal(new Set(second.evidence.map(r=>r.detail)).size,20);
+});

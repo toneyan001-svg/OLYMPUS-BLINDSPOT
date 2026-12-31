@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.0.4")]
+[assembly: System.Reflection.AssemblyVersion("0.3.0.5")]
 [assembly: System.Reflection.AssemblyTitle("BLINDSPOT Snapshot")]
 [assembly: System.Reflection.AssemblyCompany("OLYMPUS")]
 

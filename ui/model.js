@@ -22,7 +22,11 @@ const Model = (() => {
   }
   function iso(t){
     assert(typeof t==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,7})?Z$/.test(t) && Number.isFinite(Date.parse(t)));
-    return new Date(t).toISOString();
+    const canonical=new Date(t).toISOString();
+    // Date.parse rolls 29 February in non-leap years into March and accepts
+    // 24:00. Neither is a valid recorded instant in our UTC export format.
+    assert(canonical.slice(0,19)===t.slice(0,19));
+    return canonical;
   }
   function normalize(e) {
     assert(e && kinds.has(e.kind) && Number.isInteger(e.code) && e.code>=0 && e.code<65536);
@@ -145,7 +149,8 @@ const Model = (() => {
   // with the same added suffix. Never read a document or trust one note name.
   const documentTypes=new Set('doc docx xls xlsx ppt pptx pdf odt ods rtf csv txt jpg jpeg png'.split(' '));
   const commonSuffix=new Set(('bak backup bkp old new save saved tmp temp orig copy partial part crdownload '+
-    'sync synced cache lock swp download zip gz bz2 xz rar 7z tar zst gpg pgp aes enc').split(' '));
+    'sync synced cache lock swp download zip gz bz2 xz rar 7z tar zst gpg pgp aes enc '+
+    'md5 sha1 sha224 sha256 sha384 sha512 sig asc p7s filepart icloud').split(' '));
   function renamedDocument(r){
     const watcher=r.channel==='FileSystemWatcher'&&r.kind==='renamed'&&r.code===0;
     const sysmon=r.channel==='Microsoft-Windows-Sysmon/Operational'&&r.kind==='file'&&r.code===11;
@@ -270,8 +275,10 @@ const Model = (() => {
       if (['changed','renamed','created'].includes(r.kind) && r.channel==='FileSystemWatcher' && r.detail) {
         if(!files.has(r.host)) files.set(r.host,{q:[],paths:new Map(),head:0});
         const state=files.get(r.host);
-        const path=r.detail.toLowerCase();
-        state.q.push([path,t,r]); state.paths.set(path,r);
+        const path=r.detail.toLowerCase().replaceAll('/','\\');
+        // Move updated entries to the end so the newest 20 examples always
+        // contain the record that actually triggered this alert.
+        state.q.push([path,t,r]); state.paths.delete(path);state.paths.set(path,r);
         while(t-state.q[state.head][1]>30000) {
           const [p,,old]=state.q[state.head++];
           if (state.paths.get(p)===old) state.paths.delete(p);
