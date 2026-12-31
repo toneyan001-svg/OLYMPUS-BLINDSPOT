@@ -325,6 +325,33 @@ function reportShell(title,scope,body){
 function metrics(pairs){
   return '<div class="metrics">'+pairs.map(([label,n])=>'<div>'+t(label)+'<b>'+n+'</b></div>').join('')+'</div>';
 }
+// Report the receiver's current state independently of the history window.
+// The brief path must never reuse HTML containing a name or timestamp.
+function deliverySection(detail){
+  if(mode!=='local'||cursor!==null||!team.address)return '';
+  const devices=team.devices.filter(d=>!host||d.label===host);
+  if(!devices.length)return '';
+  const counts={online:0,stale:0,waiting:0};
+  const rows=devices.map(device=>{
+    const status=agentStatus(device);
+    counts[status]++;
+    if(!detail)return '';
+    const prior=!device.last&&device.previous&&team.keep&&!team.blocked;
+    const date=prior?stamp(device.previous)+' · '+t('priorReceipt'):stamp(device.last);
+    const a=device.audit;
+    const recovery=a?.retry&&a.retriedAt&&device.last?
+      (a.retry.prior?a.retry.included+' / '+a.retry.prior:t('checksOnly'))+' · '+stamp(a.retriedAt):'—';
+    return '<tr>'+[device.label,t(status),date,recovery].map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
+  });
+  const warnings=[counts.stale||counts.waiting?t('deliveryAdvice'):'',
+    addressMissing()?t('addressMissing'):'',team.timesFailed?t('receiptWarning'):''].filter(Boolean);
+  return '<section class="delivery-status"><h2>'+t('deliveryNow')+'</h2><p>'+t('deliveryScope')+'</p>'+
+    metrics([['online',counts.online],['stale',counts.stale],['waiting',counts.waiting]])+
+    (warnings.length?'<p class="notice">'+warnings.join(' ')+'</p>':'')+
+    (detail?'<table><thead><tr>'+['teamLabel','status','lastSeen','lastRetry'].map((k,i)=>
+      '<th>'+t(k)+(i>=2?' UTC':'')+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'')+
+    '</section>';
+}
 function briefReport(){
   const selected=session().hosts.filter(h=>!host||h.host===host);
   const rows=pool.filter(r=>cursor===null||Date.parse(r.time)<=cursor);
@@ -341,7 +368,7 @@ function briefReport(){
   const out=reportShell(t('briefTitle'),scope,'<p>'+t('briefPolicy')+'</p>'+
     (flags.length?'<div class="notice">'+flags.join(' ')+'</div>':'')+
     metrics([['pcs',data.machines],['events',data.events],['leads',data.leads],['flagged',data.flagged]])+
-    '<h2>'+t('nextCheck')+'</h2>'+(actions||'<p>'+(data.events?t('quiet'):t('insufficient'))+'</p>')+
+    deliverySection(false)+'<h2>'+t('nextCheck')+'</h2>'+(actions||'<p>'+(data.events?t('quiet'):t('insufficient'))+'</p>')+
     '<h2>'+t('coverage')+'</h2><p>'+t('auditScope')+'</p>'+coverage+
     (data.unavailable+data.limited+data.missingChecks>0?'<p>'+t('auditAdvice')+'</p>':''));
   output('brief',out);
@@ -352,7 +379,7 @@ function report(){
     cursor===null?t('allRecorded'):new Date(cursor).toISOString()].filter(Boolean).map(esc).join(' · ');
   const body=($('banner').textContent?'<div class="notice">'+esc($('banner').textContent)+'</div>':'')+
     metrics([['pcs',selected.length],['inTable',display.length],['leads',leads.length]])+
-    latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
+    deliverySection(true)+latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
     (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
     '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+selected.map(coverage).join('')+
     '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','logon','source','sourcePort','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+

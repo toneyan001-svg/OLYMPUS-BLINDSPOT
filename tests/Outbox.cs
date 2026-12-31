@@ -69,6 +69,11 @@ static class OutboxTest {
             }
         }
         for(int i=-1;i<=255;i++) {
+            try {Lan.CheckAdmission(i);Check(i==1,"admission byte");}
+            catch(DeliveryException ex) {
+                Check(i!=1&&ex.Stage==DeliveryStage.Admission,"failed admission");
+                Check(ex.Reason==(i==6?Refusal.Busy:Refusal.None),"busy only during admission");
+            }
             try {Lan.CheckReceipt(i);Check(i==2,"unrecognized receipt accepted");}
             catch(DeliveryException ex) {
                 Check(i!=2&&ex.Stage==DeliveryStage.Confirmation,"failed receipt");
@@ -113,6 +118,18 @@ static class OutboxTest {
     static void Main(){ Run(); }
     internal static void Run() {
         TestSchema();
+        var window=new AdmissionWindow();
+        Check(window.TryStart("one",0)&&window.TryStart("two",0),"independent senders");
+        window.Finish("two");
+        Check(!window.TryStart("two",9999)&&window.TryStart("two",10000),"rate limit boundary");
+        Check(!window.TryStart("one",11001),"active transfer outlives rate limit");
+        window.Finish("one");
+        Check(window.TryStart("one",11002),"retry after previous completion");
+        window.Revoke("one");
+        Check(!window.TryStart("one",11003),"old in-flight owner retained until cleanup");
+        window.Finish("one");
+        Check(window.TryStart("one",11004),"retired state cleaned");
+        Console.WriteLine("One in-flight audit per invitation across the rate limit verified.");
         var root=Path.Combine(Path.GetTempPath(),"BlindSpotOutbox-"+Guid.NewGuid().ToString("N"));
         var dir=new LocalStore(root);
         var invite=new Invitation{address="192.168.0.10",version=1,label="SYNTH",key=Lan.NewKey(),pin=Lan.NewKey()};

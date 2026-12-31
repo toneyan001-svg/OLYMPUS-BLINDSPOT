@@ -45,7 +45,7 @@ namespace Olympus {
     internal enum DeliveryStage { Unknown, Connect, Trust, Admission, Confirmation }
     // Wire v1 still uses 1 for admission and 2 as the only positive receipt.
     // Old senders treat the new negative replies exactly like a lost receipt.
-    internal enum Refusal:byte { None=0, InvalidAudit=3, FutureTime=4, NotApplied=5 }
+    internal enum Refusal:byte { None=0, InvalidAudit=3, FutureTime=4, NotApplied=5, Busy=6 }
     internal sealed class DeliveryException:IOException {
         internal readonly DeliveryStage Stage;
         internal readonly Refusal Reason;
@@ -161,6 +161,10 @@ namespace Olympus {
             issue=Refusal.None;
             return s;
         }
+        internal static void CheckAdmission(int code) {
+            if(code!=1)throw new DeliveryException(DeliveryStage.Admission,
+                code==(int)Refusal.Busy?Refusal.Busy:Refusal.None);
+        }
         internal static void CheckReceipt(int code) {
             if(code==2)return;
             // A closed socket, unknown reply or admission byte is never success.
@@ -198,7 +202,7 @@ namespace Olympus {
                         token.ThrowIfCancellationRequested();
                         stage=DeliveryStage.Admission;
                         tls.Write(Encoding.ASCII.GetBytes(invite.key),0,64);
-                        if(tls.ReadByte()!=1) throw new UnauthorizedAccessException();
+                        CheckAdmission(tls.ReadByte());
                         stage=DeliveryStage.Confirmation;
                         tls.Write(BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length)),0,4);
                         tls.Write(data,0,data.Length);
@@ -215,12 +219,28 @@ namespace Olympus {
         }
     }
 
+    // The membership lock serializes these transitions. A slow confirmation
+    // can outlive the 10-second rate limit. Never admit a second upload for
+    // that enrollment until the first has fully left Dispatch.
+    internal sealed class AdmissionWindow {
+        readonly Dictionary<string,long> accepted=new Dictionary<string,long>();
+        readonly HashSet<string> active=new HashSet<string>();
+        internal bool TryStart(string id,long now) {
+            long last;
+            if(active.Contains(id)||(accepted.TryGetValue(id,out last)&&now-last<10000))return false;
+            active.Add(id);accepted[id]=now;
+            return true;
+        }
+        internal void Finish(string id) {active.Remove(id);}
+        internal void Revoke(string id) {accepted.Remove(id);}
+    }
+
     internal sealed class Hub:IDisposable {
         readonly LocalStore store;
         readonly object gate=new object();
         readonly List<Membership> members;
         readonly SemaphoreSlim slots=new SemaphoreSlim(12,12);
-        readonly Dictionary<string,long> accepted=new Dictionary<string,long>();
+        readonly AdmissionWindow admission=new AdmissionWindow();
         readonly System.Diagnostics.Stopwatch elapsed=System.Diagnostics.Stopwatch.StartNew();
         readonly CancellationTokenSource stopped=new CancellationTokenSource();
         readonly X509Certificate2 identity;
@@ -283,7 +303,7 @@ namespace Olympus {
                 members.Remove(old);
                 try {store.Write("members",Lan.Encode(members));}
                 catch {members.Add(old);throw;}
-                accepted.Remove(old.hash);
+                admission.Revoke(old.hash);
             }
         }
         internal void Start(IPAddress ip,int port) {
@@ -315,6 +335,7 @@ namespace Olympus {
         }
         void Dispatch(TcpClient client) {
             Task.Run(async ()=>{
+                string admitted=null;
                 try {
                     using(client)
                     using(stopped.Token.Register(client.Close))
@@ -326,10 +347,11 @@ namespace Olympus {
                         lock(gate) {
                             member=members.FirstOrDefault(m=>m.hash==hash);
                             if(member==null)return;
-                            long last,now=elapsed.ElapsedMilliseconds;
-                            if(accepted.TryGetValue(hash,out last)&&now-last<10000)return;
-                            accepted[hash]=now;
+                            if(admission.TryStart(hash,elapsed.ElapsedMilliseconds))admitted=hash;
                         }
+                        // Only an authenticated member receives this hint.
+                        // Never write to the network under the membership lock.
+                        if(admitted==null){tls.WriteByte((byte)Refusal.Busy);return;}
                         tls.WriteByte(1);
                         var body=Lan.Frame(tls);
                         Snapshot snap;
@@ -355,7 +377,10 @@ namespace Olympus {
                         }
                     }
                 } catch(Exception) { /* A malformed or interrupted connection affects this peer only. */ }
-                finally { slots.Release(); }
+                finally {
+                    if(admitted!=null)lock(gate)admission.Finish(admitted);
+                    slots.Release();
+                }
             });
         }
         public void Dispose() {

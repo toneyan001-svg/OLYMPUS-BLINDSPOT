@@ -11,11 +11,12 @@ using System.Windows.Forms;
 [assembly: AssemblyVersion("0.2.0.0")]
 
 namespace Olympus {
-    internal sealed class Agent:Form {
-        readonly LocalStore store=LocalStore.Profile();
+    internal sealed partial class Agent:Form {
+        readonly LocalStore store;
         readonly NotifyIcon tray=new NotifyIcon();
         readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer{Interval=30000};
-        readonly Label target=new Label(),state=new Label(),hint=new Label();
+        readonly LinkLabel target=new LinkLabel{UseMnemonic=false};
+        readonly Label state=new Label(),hint=new Label();
         readonly Button pair=new Button(),toggle=new Button(),forget=new Button(),move=new Button();
         readonly ComboBox locale=new ComboBox();
         readonly Color mint=Color.FromArgb(98,233,205);
@@ -56,7 +57,9 @@ namespace Olympus {
             }
             Controls.Add(c);
         }
-        internal Agent() {
+        internal Agent():this(LocalStore.Profile()) {}
+        internal Agent(LocalStore profile) {
+            store=profile;
             Text="BLINDSPOT Agent   •   OLYMPUS.AM";StartPosition=FormStartPosition.CenterScreen;
             FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
             BackColor=Color.FromArgb(10,16,25);ClientSize=new Size(590,454);
@@ -68,6 +71,10 @@ namespace Olympus {
             locale.Items.AddRange(new object[]{"Русский","English","Հայերեն"});locale.SelectedIndex=0;
             locale.SelectedIndexChanged+=(s,e)=>DrawState();
             Place(target,26,102,540,60,12,Color.White);
+            target.LinkColor=mint;target.ActiveLinkColor=Color.White;
+            target.LinkClicked+=(s,e)=>{
+                if(current!=null)MessageBox.Show(this,ReceiverDetails(),Text,MessageBoxButtons.OK,MessageBoxIcon.Information);
+            };
             Place(state,26,173,540,67,10,mint);
             Place(pair,26,250,224,43,10,BackColor);pair.BackColor=mint;
             Place(toggle,260,250,141,43,10,Color.White);
@@ -124,6 +131,10 @@ namespace Olympus {
             gap=pending!=null&&pending.gap;
         }
         string RetryHint() {
+            if(reason==Refusal.Busy)return T(
+                "Для этого ПК уже есть отправка или она только завершилась. Дождитесь повтора. При повторной ошибке проверьте, что у каждого ПК своё приглашение.",
+                "This PC already has an active or recent upload. Wait for retry. If it persists, check that each PC has its own invitation.",
+                "Այս սարքն արդեն ուղարկում է կամ նոր է ավարտել։ Սպասեք հաջորդ փորձին։ Կրկնվելու դեպքում ստուգեք, որ յուրաքանչյուր սարք ունի իր հրավերը։");
             if(reason==Refusal.FutureTime)return T(
                 "Время отчёта или события опережает часы главного ПК более чем на 5 минут. Проверьте часы обоих ПК. Очередь сохранена.",
                 "An audit timestamp is over 5 minutes ahead of the receiver. Check both clocks. The queue is retained.",
@@ -158,11 +169,22 @@ namespace Olympus {
                         "Ստուգեք կապը գլխավոր սարքի հետ։");
             }
         }
+        string ReceiverDetails() {
+            if(current==null)return "";
+            return current.label+"   →   "+current.address+":"+Lan.Port+"\r\n\r\nTLS   •   SHA-256\r\n"+
+                current.pin+"\r\n\r\n"+T("Сверьте весь отпечаток с главным ПК.",
+                    "Compare the full fingerprint with the main PC.",
+                    "Համեմատեք ամբողջ մատնահետքը գլխավոր սարքի հետ։");
+        }
         void DrawState() {
             if(closing)return;
             bool active=running!=null;
-            target.Text=current==null?T("Нет подключения. Откройте приглашение с главного ПК.","Open an invitation from the administrator PC.","Բացեք գլխավոր համակարգչի հրավերը։"):
-                current.label+"   →   "+current.address+":"+Lan.Port+"\r\nTLS   •   "+current.pin.Substring(0,16);
+            var verify=T("Сверить SHA-256","Verify SHA-256","Ստուգել SHA-256");
+            target.Links.Clear();
+            target.Text=current==null?T("Нет подключения. Откройте приглашение с главного ПК.","Open an invitation from the main PC.","Բացեք գլխավոր սարքի հրավերը։"):
+                current.label+"\r\n"+current.address+":"+Lan.Port+"   •   TLS   •   "+verify;
+            if(current!=null)target.Links.Add(target.Text.Length-verify.Length,verify.Length);
+            target.TabStop=current!=null;
             string line=status=="idle"?T("Передача выключена","Not sending","Փոխանցումն անջատված է"):
                 status=="sending"?T("Проверяю журналы…","Reading logs…","Մատյանների ստուգում…"):
                 status=="sent"?T("Получено главным ПК","Received by main PC","Ստացվել է գլխավոր համակարգչում")+"   ·   "+count:
@@ -175,10 +197,10 @@ namespace Olympus {
             pair.Text=T("Открыть приглашение","Open invitation","Բացել հրավերը");
             pair.Enabled=current==null&&!busy&&!recovery;
             toggle.Text=active?T("Остановить","Stop","Կանգնեցնել"):T("Запустить","Start","Սկսել");
-            toggle.Enabled=current!=null&&(active||!busy);
+            toggle.Enabled=current!=null&&(active||(!busy&&!recovery));
             forget.Text=T("Отвязать","Unpair","Անջատել");
             forget.Enabled=(current!=null||recovery)&&!busy;
-            move.Enabled=current!=null&&!active&&!busy;
+            move.Enabled=current!=null&&!active&&!busy&&!recovery;
             move.Text=active?T("Для изменения IP остановите передачу","Stop sending to change the main PC IP",
                 "IP-ն փոխելու համար դադարեցրեք փոխանցումը"):
                 T("Изменить IP главного ПК","Change main PC IP","Փոխել գլխավոր սարքի IP-ն");
@@ -193,7 +215,7 @@ namespace Olympus {
             tray.Text="BLINDSPOT Agent · "+status;
         }
         void ChangeAddress() {
-            if(current==null||busy||running!=null)return;
+            if(current==null||recovery||busy||running!=null)return;
             using(var editor=new Form {
                 Text=move.Text,StartPosition=FormStartPosition.CenterParent,
                 FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,MaximizeBox=false,
@@ -252,7 +274,7 @@ namespace Olympus {
             }
         }
         void StartAgent(){
-            if(current==null||busy||running!=null)return;
+            if(current==null||recovery||busy||running!=null)return;
             running=new CancellationTokenSource();tick.Start();SendAudit();
         }
         void Stop(){

@@ -41,7 +41,9 @@ internal static class ProcessAgent {
         }
         return 0;
     }
-    static int Main() {
+    [STAThread]
+    static int Main(string[] args) {
+        if(args.Length==1&&args[0]=="--window")return Agent.CheckWindows();
         string root=Path.Combine(Path.GetTempPath(),"BlindSpotProcess-"+Guid.NewGuid().ToString("N"));
         int phase=1;
         try {

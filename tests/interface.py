@@ -193,6 +193,39 @@ with sync_playwright() as p:
     assert el('[data-audit]').count()==0
     page.evaluate("receive({data:teamState})")
     assert el('.saved-receipt').count()==0
+    # One admitted PC has no data in this session and a second went stale.
+    # Count both without leaking any identifier to the management summary.
+    page.evaluate("""()=>{
+      teamState.devices[1].previous='2025-02-11T10:11:12.000Z';
+      teamState.pin='NEVER-EXPORT-THIS-FINGERPRINT';
+      receive({data:{...teamState,keep:true}});
+    }""")
+    el('nav [data-action=reports]').click()
+    for locale in ('ru','en','hy'):
+        el('#lang').select_option(locale)
+        el('[data-action=brief]').click()
+        brief=page.evaluate('window.request')
+        assert page.evaluate("t('deliveryNow')") in brief and page.evaluate("t('deliveryAdvice')") in brief
+        part=brief.split('<section class="delivery-status">')[1].split('</section>')[0]
+        assert part.count('<b>1</b>')==3
+        for secret in ['PC-42','PC-43','PC-44','192.168.0.10','2025-02-11','NEVER-EXPORT-THIS-FINGERPRINT','1 / 4']:
+            assert secret not in brief,secret
+        el('[data-action=report]').click()
+        technical=page.evaluate('window.request')
+        part=technical.split('<section class="delivery-status">')[1].split('</section>')[0]
+        assert all(word in part for word in ['PC-42','PC-43','PC-44','1 / 4','2025-02-11',page.evaluate("t('priorReceipt')")])
+        assert 'NEVER-EXPORT-THIS-FINGERPRINT' not in technical and '192.168.0.10' not in technical
+    el('#host').select_option('PC-42')
+    el('[data-action=report]').click()
+    assert page.evaluate("request.includes('PC-42')&&!request.includes('PC-43')&&!request.includes('PC-44')")
+    el('#host').select_option('')
+    el('#seek').evaluate("(e)=>{e.value=Date.parse('2026-01-01T03:45:00Z');e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}")
+    for command in ('brief','report'):
+        el('[data-action='+command+']').click()
+        assert page.evaluate("!request.includes(t('deliveryNow'))&&!request.includes('PC-43')")
+    el('[data-action=end]').click()
+    page.evaluate("receive({data:teamState})")
+    el('nav [data-action=agents]').click()
     el('[data-audit="PC-42"]').click()
     assert el('#host').input_value()=='PC-42' and el('#content tbody tr').count()==10
     page.evaluate("""receive({data:{...batch,snapshot:{...batch.snapshot,gap:true}}});

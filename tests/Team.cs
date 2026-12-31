@@ -189,6 +189,10 @@ static class TeamTest {
                     ()=>Lan.UploadTo(loop,hub.ActivePort,cards[2],sample,token)),token,
                     TaskCreationOptions.LongRunning,TaskScheduler.Default);
                 Check(staged.Task.Wait(TimeSpan.FromSeconds(10))&&enrolled());
+                ExpectStage(DeliveryStage.Admission,
+                    ()=>Lan.UploadTo(loop,hub.ActivePort,cards[2],sample,token),Refusal.Busy);
+                Check(!flight.IsCompleted);
+                Console.WriteLine("Concurrent duplicate enrollment upload refused before audit transmission.");
                 hub.Revoke(cards[2].label);
                 var replacement=hub.Invite(cards[2].label,"192.168.0.10");
                 Check(!enrolled()&&hub.StillEnrolled(replacement.label)());
