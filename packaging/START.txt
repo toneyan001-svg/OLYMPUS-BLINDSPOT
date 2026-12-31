@@ -1,4 +1,4 @@
-BLINDSPOT 0.2.0 alpha • OLYMPUS.AM
+BLINDSPOT 0.3.0 Public Beta 1 • OLYMPUS.AM
 
 Windows 10/11 x64 • .NET Framework 4.8 • Microsoft Edge WebView2 Runtime
 https://developer.microsoft.com/microsoft-edge/webview2/
@@ -10,6 +10,8 @@ RU
 Удалите копии приглашения. Это секретный ключ. Не публикуйте его.
 Выбранные события отправляются через TLS каждые 30 с, TCP 47731. Только доверенная локальная сеть.
 Сверните агент в трей. После закрытия заново включите приём и нажмите «Запустить» в агенте.
+Автозапуск агента при входе в Windows выключен. Включите его отдельно после подключения.
+Снимите флажок для отмены и перед переносом EXE. Остановка действует только до следующего входа.
 В «Агентах» можно включить сохранение общей истории на диске до 35 000 записей (лимит 20 МиБ).
 
 Распакуйте архив целиком. Откройте BlindSpot.exe обычным пользователем.
@@ -29,6 +31,7 @@ Create a private .blindspot invitation for each PC. Transfer it securely.
 On the workstation open it in BlindSpotAgent.exe. Verify the fingerprint and delete invitation copies.
 Selected records travel over TLS every 30s on TCP 47731. Trusted LAN only.
 Minimize to tray. Restart the receiver and sending manually after closing.
+Sign-in startup is off by default. Enable it separately after pairing. Uncheck to cancel or before moving the EXE. Stop applies to this session only.
 Enable disk history in Agents to keep the latest 35,000 records across devices (20 MiB row budget).
 
 Extract all files together. Run BlindSpot.exe as a standard user.
@@ -47,6 +50,7 @@ HY
 Ընտրված դեպքերն ուղարկվում են ամեն 30 վրկ՝ TLS, TCP 47731։ Միայն վստահելի ցանցում։
 Փակելուց հետո կրկին միացրեք ընդունումը և ուղարկումը։
 
+Մուտքի ժամանակ գործակալի գործարկումը լռելյայն անջատված է։ Միացրեք զուգակցելուց հետո։ Անջատելու համար կամ EXE-ն տեղափոխելուց առաջ հանեք նշումը։ Դադարեցումը գործում է մինչև հաջորդ մուտքը։
 Արտահանեք արխիվի բոլոր ֆայլերը։ Բացեք BlindSpot.exe սովորական օգտատիրոջ իրավունքներով։
 «Կույր գոտիներ» բաժնում ստուգեք մատյանների հասանելիությունը։
 «Ամեն 30 վրկ» կոճակը միացնում է պարբերական ստուգումը, քանի դեռ ծրագիրը բաց է։

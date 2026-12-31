@@ -3,9 +3,16 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Use a disposable GitHub-hosted runner for this test.'
 }
-$package = (Resolve-Path 'build\BlindSpot-0.2.0-Setup.exe').Path
+$package = (Resolve-Path 'build\BlindSpot-0.3.0-Setup.exe').Path
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\OlympusBlindSpot'
 if (Test-Path $dest) { throw 'Unexpected existing installation' }
+$startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$startupName = 'OLYMPUS.AM BLINDSPOT Agent'
+function Test-LoginEntry {
+    if (!(Test-Path $startupKey)) { return $false }
+    return $null -ne (Get-Item -LiteralPath $startupKey).GetValue($startupName)
+}
+if (Test-LoginEntry) { throw 'Unexpected startup entry before clean installation' }
 $installer = Start-Process -FilePath $package -ArgumentList '/S' -PassThru -Wait
 if ($installer.ExitCode -ne 0) { throw 'Installation failed' }
 $menu = [Environment]::GetFolderPath('Programs')
@@ -22,7 +29,7 @@ function Assert-Registration([bool]$present) {
     $entry = $registry.OpenSubKey($registration)
     try {
         if ($present) {
-            if (!$entry -or $entry.GetValue('DisplayVersion') -ne '0.2.0' -or
+            if (!$entry -or $entry.GetValue('DisplayVersion') -ne '0.3.0' -or
                 $entry.GetValue('UninstallString') -ne ('"' + $uninstall + '"')) {
                 throw 'Invalid per-user registration'
             }
@@ -61,6 +68,13 @@ function Assert-BusyProfile([string]$role) {
     Write-Host "Update and removal refused safely while $role was running."
 }
 Assert-InstalledFiles
+foreach ($name in @('BlindSpot.exe','BlindSpotAgent.exe','Snapshot.exe')) {
+    $assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $dest $name))
+    if ($assembly.Version.ToString() -ne '0.3.0.0' -or $assembly.ProcessorArchitecture -ne 'Amd64') {
+        throw "Unexpected Windows build version or processor architecture in $name"
+    }
+}
+if (Test-LoginEntry) { throw 'Installing without approval enabled startup' }
 $exe = Join-Path $dest 'BlindSpot.exe'
 $app = Start-Process -FilePath $exe -PassThru
 if (!$app.WaitForInputIdle(20000)) { throw 'Window did not start' }
@@ -86,9 +100,18 @@ if ($repair.ExitCode -ne 0) { throw 'Repair failed after both processes closed' 
 Assert-InstalledFiles
 if ([IO.File]::ReadAllText($marker) -ne 'synthetic marker') { throw 'Repair changed profile data' }
 Write-Host 'Repair after shutdown, shortcuts and per-user registration verified.'
+if (Test-LoginEntry) { throw 'Repair added an unapproved sign-in entry' }
+# Synthetic user preference, never a working pairing. No sign-in is performed.
+if (!(Test-Path $startupKey)) { New-Item -Path $startupKey -Force | Out-Null }
+$expectedLogin = '"' + (Join-Path $dest 'BlindSpotAgent.exe') + '" --sign-in'
+New-ItemProperty -Path $startupKey -Name $startupName -Value $expectedLogin -PropertyType String | Out-Null
+$signInFile = Join-Path $stateRoot 'agent-sign-in'
+[IO.File]::WriteAllText($signInFile,'synthetic preference')
 $remove = Start-Process -FilePath (Join-Path $dest 'Uninstall.exe') -ArgumentList '/S' -PassThru -Wait
 if ($remove.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
 Assert-Registration $false
+if ((Test-LoginEntry) -or (Test-Path -LiteralPath $signInFile)) { throw 'Sign-in preference remained after uninstall' }
+Write-Host 'Beta x64 versions, opt-in only and sign-in cleanup verified.'
 foreach ($file in Get-ChildItem 'build\app' -File) {
     if (Test-Path -LiteralPath (Join-Path $dest $file.Name)) { throw 'Installed file remained after removal' }
 }
@@ -109,7 +132,8 @@ if ((Get-FileHash $standalone).Hash -ne (Get-FileHash 'build\app\BlindSpotAgent.
 }
 $profile = Join-Path $env:LOCALAPPDATA 'OlympusBlindSpot\Private'
 function Assert-NoEnrollment {
-    foreach ($name in @('agent','agent-last','queue','identity','members','history','receiver-times')) {
+    if (Test-LoginEntry) { throw 'Launching without approval enabled startup' }
+    foreach ($name in @('agent','agent-last','queue','identity','members','history','receiver-times','agent-sign-in')) {
         if (Test-Path (Join-Path $profile $name)) { throw 'Unexpected pairing or opt-in data on clean launch' }
     }
 }
@@ -142,5 +166,5 @@ function Save-Checksums([string]$base, [string[]]$paths) {
     [IO.File]::WriteAllLines((Join-Path $base 'SHA256SUMS.txt'),[string[]]$lines,[Text.Encoding]::ASCII)
 }
 $portable = @(Get-ChildItem 'build\app' -File | Sort-Object Name | ForEach-Object { 'app/' + $_.Name })
-Save-Checksums -base (Resolve-Path build).Path -paths (@('BlindSpot-0.2.0-Setup.exe') + $portable)
+Save-Checksums -base (Resolve-Path build).Path -paths (@('BlindSpot-0.3.0-Setup.exe') + $portable)
 Save-Checksums -base $agentDir -paths @('BlindSpotAgent.exe','AGENT.txt')

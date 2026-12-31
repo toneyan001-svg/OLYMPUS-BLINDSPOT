@@ -178,7 +178,8 @@ function caseNotes(review,interactive){
   if(lang==='ru')fields.attempts=({one:'неудачную попытку',few:'неудачные попытки',many:'неудачных попыток'})[new Intl.PluralRules('ru').select(review.failed)];
   const story=t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
   const note=review.candidates?t('hopNote'):t('noHop');
-  const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
+  const hints=[review.failed===1?t('singleAttempt'):'',review.uncertainLink?t('uncertainLink'):'',
+    !anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
     review.ambiguous?t('reusedLogon'):'',t('askOwner'),note,t('unknown')].filter(Boolean);
   const shown=steps.slice(0,60);
   const records=shown.map(({r,basis},i)=>{
@@ -389,7 +390,7 @@ function report(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if(d.audit||d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray'].includes(d.action))return teamAction(d);
+  if(d.audit||d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray','trayWatch'].includes(d.action))return teamAction(d);
   if('row' in d)return showRow(display[d.row]);
   if('lead' in d)return showLead(leads[d.lead]);
   if('edge' in d)return showRow(edges[d.edge].r);

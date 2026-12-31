@@ -8,11 +8,16 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("BLINDSPOT Agent")]
 [assembly: AssemblyCompany("OLYMPUS.AM")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 namespace Olympus {
     internal sealed partial class Agent:Form {
         readonly LocalStore store;
+        readonly SignIn signIn;
+        readonly Func<Snapshot> scan;
+        readonly Action<Invitation,Snapshot,CancellationToken> upload;
+        readonly CheckBox atLogin=new CheckBox{AutoCheck=false,UseMnemonic=false};
+        bool startupError;
         readonly NotifyIcon tray=new NotifyIcon();
         readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer{Interval=30000};
         readonly LinkLabel target=new LinkLabel{UseMnemonic=false};
@@ -29,7 +34,7 @@ namespace Olympus {
         string status="idle",last="";
         int count,queued;
         [STAThread]
-        static void Main() {
+        static void Main(string[] args) {
             bool first;
             using(var mutex=new Mutex(true,@"Local\BlindSpotAgent_02",out first)) {
                 if(!first){MessageBox.Show("BLINDSPOT Agent is running. / Агент уже запущен.");return;}
@@ -43,7 +48,8 @@ namespace Olympus {
                         "Գործակալն արդեն աշխատում է կամ տեղային պահոցն անհասանելի է։","BLINDSPOT Agent");
                     return;
                 }
-                using(lease)Application.Run(new Agent());
+                using(lease)Application.Run(new Agent(LocalStore.Profile(),Microsoft.Win32.Registry.CurrentUser,
+                    args.Length==1&&args[0]==SignIn.Flag));
             }
         }
         string T(string ru,string en,string hy) {
@@ -57,15 +63,19 @@ namespace Olympus {
             }
             Controls.Add(c);
         }
-        internal Agent():this(LocalStore.Profile()) {}
-        internal Agent(LocalStore profile) {
+        internal Agent(LocalStore profile,Microsoft.Win32.RegistryKey hive,bool signInLaunch)
+            :this(profile,hive,signInLaunch,()=>Collector.Scan(1),Lan.Upload) {}
+        Agent(LocalStore profile,Microsoft.Win32.RegistryKey hive,bool signInLaunch,
+              Func<Snapshot> collect,Action<Invitation,Snapshot,CancellationToken> send) {
+            scan=collect;upload=send;
             store=profile;
-            Text="BLINDSPOT Agent   •   OLYMPUS.AM";StartPosition=FormStartPosition.CenterScreen;
+            signIn=new SignIn(profile,hive);
+            Text="BLINDSPOT Agent 0.3.0 Beta 1   •   OLYMPUS.AM";StartPosition=FormStartPosition.CenterScreen;
             FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
-            BackColor=Color.FromArgb(10,16,25);ClientSize=new Size(590,454);
+            BackColor=Color.FromArgb(10,16,25);ClientSize=new Size(590,502);
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Place(new Label{Text="BLINDSPOT  /  AGENT"},24,20,374,38,18,mint);
-            Place(new Label{Text="OLYMPUS.AM     •     0.2.0     /     WINDOWS"},26,59,480,23,9,muted);
+            Place(new Label{Text="OLYMPUS.AM     •     0.3.0 BETA 1     /     WINDOWS"},26,59,480,23,9,muted);
             Place(locale,428,23,134,30,10,Color.White);
             locale.DropDownStyle=ComboBoxStyle.DropDownList;locale.BackColor=Color.FromArgb(27,42,58);
             locale.Items.AddRange(new object[]{"Русский","English","Հայերեն"});locale.SelectedIndex=0;
@@ -80,7 +90,9 @@ namespace Olympus {
             Place(toggle,260,250,141,43,10,Color.White);
             Place(forget,411,250,151,43,10,Color.White);
             Place(move,26,306,536,39,10,Color.White);
-            Place(hint,26,357,540,85,10,muted);
+            Place(atLogin,26,349,540,49,10,Color.White);
+            Place(hint,26,405,540,85,10,muted);
+            atLogin.Click+=(s,e)=>ChangeSignIn();
             move.Click+=(s,e)=>ChangeAddress();
             pair.Click+=(s,e)=>Connect();
             toggle.Click+=(s,e)=>{if(running!=null)Stop();else StartAgent();};
@@ -91,6 +103,7 @@ namespace Olympus {
                     Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Stop();
                 try {
+                    ClearSignIn();
                     store.Delete("queue");store.Delete("agent-last");store.Delete("agent");
                     current=null;last="";status="idle";gap=hasQueue=recovery=false;queued=0;
                 }
@@ -120,8 +133,32 @@ namespace Olympus {
                         recovery=true;status="failed";
                     }
                 } catch {recovery=true;status="failed";}
+                bool resume=false;
+                try {
+                    atLogin.Checked=signIn.Enabled(current);
+                    resume=signIn.Resume(current,signInLaunch,recovery);
+                } catch {startupError=true;}
                 DrawState();
+                if(resume)StartAgent();
             };
+            DrawState();
+        }
+        void ClearSignIn() {
+            signIn.Disable();atLogin.Checked=false;startupError=false;
+        }
+        void ChangeSignIn() {
+            if(closing||(current==null||recovery)&&!atLogin.Checked&&!startupError)return;
+            try {
+                if(atLogin.Checked||startupError)ClearSignIn();
+                else atLogin.Checked=signIn.Enable(current,()=>{
+                    var consent=T(
+                        "При каждом входе в Windows открывать агент и отправлять аудит на этот ПК? Включены имена, адреса и пути. Снимите флажок для отмены. Остановка действует до следующего входа.",
+                        "Open the agent and send audit data to this PC each time you sign in to Windows? This includes names, addresses and paths. Uncheck to cancel. Stop applies to this session.",
+                        "Windows մուտք գործելիս բացե՞լ գործակալը և ուղարկե՞լ աուդիտը այս սարքին։ Ներառում է անուններ, հասցեներ և ուղիներ։ Անջատելու համար հանեք նշումը։");
+                    return MessageBox.Show(this,consent+"\r\n\r\n"+ReceiverDetails(),Text,
+                        MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+                });
+            } catch {startupError=true;}
             DrawState();
         }
         void ReadQueue() {
@@ -196,6 +233,11 @@ namespace Olympus {
             state.ForeColor=gap||status=="retry"||status=="failed"?Color.Orange:mint;
             pair.Text=T("Открыть приглашение","Open invitation","Բացել հրավերը");
             pair.Enabled=current==null&&!busy&&!recovery;
+            atLogin.Text=startupError?T("Сбросить настройку запуска при входе","Reset the sign-in setting","Վերակայել մուտքի կարգավորումը"):
+                T("При входе в Windows открывать агент и отправлять аудит",
+                  "Open the agent and send audits when I sign in to Windows",
+                  "Windows մուտք գործելիս բացել գործակալը և ուղարկել աուդիտը");
+            atLogin.Enabled=!closing&&(atLogin.Checked||startupError||current!=null&&!recovery);
             toggle.Text=active?T("Остановить","Stop","Կանգնեցնել"):T("Запустить","Start","Սկսել");
             toggle.Enabled=current!=null&&(active||(!busy&&!recovery));
             forget.Text=T("Отвязать","Unpair","Անջատել");
@@ -208,6 +250,10 @@ namespace Olympus {
                 "Selected Windows records, including names, addresses and paths, are sent every 30s. Minimize to tray. Closing stops transfers.",
                 "Ամեն 30 վրկ ուղարկվում են Windows-ի ընտրված դեպքերը, անունները, հասցեները և ուղիները։ Փոքրացրեք պատուհանը։ Փակելը դադարեցնում է փոխանցումը։");
             if(status=="retry")hint.Text=RetryHint();
+            if(startupError)hint.Text=T(
+                "Не удалось проверить автозапуск. Сбросьте настройку и проверьте приложения автозагрузки Windows.",
+                "Cannot verify sign-in startup. Reset this option and check Windows Startup Apps.",
+                "Չհաջողվեց ստուգել ավտոմեկնարկը։ Վերակայեք կարգավորումը և ստուգեք Windows-ի ավտոմեկնարկը։");
             if(recovery&&status=="failed")hint.Text=T(
                 "Локальные данные не открылись. Сохраните копию перед сбросом. Отвязка удалит ключ и очередь.",
                 "Cannot open local data. Back up before resetting. Unpair erases the key and queue.",
@@ -237,12 +283,13 @@ namespace Olympus {
                 if(editor.ShowDialog(this)!=DialogResult.OK||input.Text.Trim()==current.address)return;
                 try {
                     var next=current.AtAddress(input.Text.Trim());
-                    var prompt=T("Сверьте полный отпечаток с главным ПК по новому адресу. Сохранить IP? Передача останется выключенной.",
-                        "Compare the full fingerprint with the main PC at the new address. Save this IP? Sending will stay off.",
-                        "Համեմատեք նոր հասցեի սարքի ամբողջ մատնահետքը։ Պահպանե՞լ IP-ն։ Փոխանցումը կմնա անջատված։");
+                    var prompt=T("Сверьте полный отпечаток с главным ПК по новому адресу. Сохранить IP? Передача и автозапуск будут выключены.",
+                        "Compare the full fingerprint with the main PC at the new address. Save this IP? Sending and sign-in startup will be off.",
+                        "Համեմատեք նոր հասցեի սարքի ամբողջ մատնահետքը։ Պահպանե՞լ IP-ն։ Փոխանցումը և ավտոմեկնարկը կանջատվեն։");
                     if(MessageBox.Show(this,prompt+"\r\n\r\n"+current.label+"   "+current.address+" → "+next.address+
                         ":"+Lan.Port+"\r\nSHA-256\r\n"+next.pin,Text,MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    ClearSignIn();
                     store.Write("agent",Lan.Encode(next));
                     current=next;status="idle";
                 } catch(InvalidDataException) {
@@ -287,7 +334,7 @@ namespace Olympus {
             var cycle=running;var token=cycle.Token;var invite=current;
             busy=true;status="sending";DrawState();
             try {
-                var result=await Task.Run(()=>new Outbox(store,invite).Transfer(Collector.Scan(1),token,Lan.Upload));
+                var result=await Task.Run(()=>new Outbox(store,invite).Transfer(scan(),token,upload));
                 count=result.count;gap=result.gap;
                 hasQueue=!result.delivered;queued=hasQueue?result.count:0;
                 problem=result.problem;reason=result.reason;

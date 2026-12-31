@@ -44,7 +44,7 @@ function agentPanel(){
     team.ips.length?'<select aria-label="IP" id="team-ip">'+team.ips.map(ip=>'<option '+(ip===selectedIp?'selected':'')+'>'+esc(ip)+'</option>').join('')+'</select>':'';
   const title=t(missing?'addressMissing':active?'receiving':'stopped');
   const start=active?btn('stopReceiver',t('teamStop')):team.ips.length?btn('listen',t('teamStart'),'primary'):'';
-  const first='<div class="panel pad stack"><div class="row spread"><h2>'+t('mainPc')+'</h2><span class="chip '+(missing?'bad':active?'good':'')+'">'+title+'</span></div><p class="muted">'+t(missing?'rebindHelp':team.ips.length?'selectIP':'noIP')+'</p><div class="row">'+machine+start+btn('refresh',t('refresh'))+btn('tray',t('toTray'))+'</div>'+
+  const first='<div class="panel pad stack"><div class="row spread"><h2>'+t('mainPc')+'</h2><span class="chip '+(missing?'bad':active?'good':'')+'">'+title+'</span></div><p class="muted">'+t(missing?'rebindHelp':team.ips.length?'selectIP':'noIP')+'</p><div class="row">'+machine+start+btn('refresh',t('refresh'))+btn('tray',t('toTray'))+(active?btn('trayWatch',t('toTrayWatch')):'')+'</div>'+
     (active?'<div class="muted break">TLS · SHA-256 &nbsp; <code>'+esc(team.pin)+'</code></div>':'')+'</div>';
   const invite=active&&!missing?'<div class="panel pad stack"><h2>'+t('invite')+'</h2><p class="muted">'+t('inviteText')+'</p><div class="row"><input id="team-label" autocomplete="off" maxlength="32" placeholder="PC-01" aria-label="'+t('teamLabel')+'" value="'+esc(draft)+'">'+btn('invite',t('invite'),'primary')+'</div><p class="muted">'+t('instructions')+'</p></div>':'';
   const counts={online:0,stale:0,waiting:0};
@@ -113,7 +113,8 @@ function teamAction(d){
     case 'forget':if(window.confirm(t('forgetText')))send('team:forget');break;
     case 'retryHistory':send('team:retry');break;
     case 'refresh':send('team:refresh');break;
-    case 'tray':send('team:hide');break;
+    case 'tray':send(lang==='ru'?'team:hide':'team:hide:'+lang);break;
+    case 'trayWatch':if(team.address)send('team:watch:'+lang);break;
   }
 }
 document.addEventListener('input',e=>{if(e.target.id==='team-label')draft=e.target.value;});

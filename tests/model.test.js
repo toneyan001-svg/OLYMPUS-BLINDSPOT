@@ -225,3 +225,27 @@ test('a second login with the same local ID limits session evidence from that mo
     assert(!other.ambiguous&&other.steps.some(s=>s.r.kind===target));
   }
 });
+
+test('TCP reuse outside the five second window preserves unrelated observations',()=>{
+  const unrelated={...sample.rows[51],time:'2026-01-01T03:52:05.001Z',host:'OTHER',record:'9801'};
+  const rows=m.merge(sample.rows,[unrelated]).rows;
+  assert.equal(trace(rows).candidates,1);
+  assert.equal(trace(rows).uncertainLink,false);
+  const later={...sample.rows[50],time:'2026-01-01T03:54:00.000Z',record:'9802'};
+  const next={...sample.rows[51],time:'2026-01-01T03:54:01.000Z',host:'SECOND',logon:'0x991',record:'9803'};
+  const both=m.merge(rows,[later,next]).rows;
+  assert.equal(trace(both).candidates,2);
+  assert.equal(trace(both,Date.parse('2026-01-01T03:54:00Z')).candidates,1);
+});
+test('only mutually unique matches are displayed and ambiguity is explained',()=>{
+  const competing={...sample.rows[50],time:'2026-01-01T03:51:56.000Z',host:'OTHER',record:'9900'};
+  const clash=trace(m.merge(sample.rows,[competing]).rows);
+  assert.equal(clash.candidates,0);
+  assert(clash.uncertainLink);
+  assert(!clash.steps.some(s=>s.r.kind==='access'));
+  const second={...sample.rows[51],time:'2026-01-01T03:52:05.000Z',host:'OTHER',record:'9901'};
+  const two=m.merge(sample.rows,[second]).rows;
+  assert(trace(two).uncertainLink);
+  assert.equal(trace(two).candidates,0);
+  assert.equal(trace(two,Date.parse('2026-01-01T03:52:04Z')).uncertainLink,false);
+});

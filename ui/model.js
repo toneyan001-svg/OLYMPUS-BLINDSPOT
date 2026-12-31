@@ -198,8 +198,28 @@ const Model = (() => {
     const during=rows.filter(r=>Date.parse(r.time)>from&&Date.parse(r.time)<=end);
     const steps=[{r:anchor,basis:'loginFact'}],outgoing=new Map(),incoming=new Map();
     const stops=new Map(),sessions=new Map();
-    let candidates=0;
-    const remember=(map,key,value)=>map.set(key,map.has(key)?null:value);
+    let candidates=0,uncertainLink=false;
+    const remember=(map,key,value)=>{
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push({r:value,ms:Date.parse(value.time)});
+    };
+    // Rows are in replay order. A busy PC may reuse a source port minutes
+    // later. Only competing observations in the same five seconds matter.
+    function unique(list,from,to){
+      if(!list)return;
+      let lo=0,hi=list.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>>1;
+        if(list[mid].ms<from)lo=mid+1;
+        else hi=mid;
+      }
+      if(lo===list.length||list[lo].ms>to)return;
+      if(lo+1<list.length&&list[lo+1].ms<=to){
+        uncertainLink=true;
+        return;
+      }
+      return list[lo].r;
+    }
     function sessionKey(r){return JSON.stringify([r.host,r.logon]);}
     if(anchor.logon)sessions.set(sessionKey(anchor),anchor);
     for(const r of during){
@@ -213,14 +233,20 @@ const Model = (() => {
         remember(incoming,key,r);
     }
     const active=r=>!stops.has(r.host)||r.time<stops.get(r.host);
-    for(const [key,link] of outgoing){
-      const login=incoming.get(key);
-      if(!link||!login||link.host!==anchor.host||login.host===anchor.host||!active(link)||!active(login))continue;
-      const elapsed=Date.parse(login.time)-Date.parse(link.time);
-      if(elapsed<0||elapsed>5000)continue;
-      candidates++;
-      steps.push({r:link,basis:'outboundFact'},{r:login,basis:'possibleHop'});
-      if(login.logon)remember(sessions,sessionKey(login),login);
+    for(const [key,links] of outgoing){
+      for(const {r:link,ms} of links){
+        if(link.host!==anchor.host||!active(link))continue;
+        const login=unique(incoming.get(key),ms,ms+5000);
+        if(!login||login.host===anchor.host||!active(login))continue;
+        const at=Date.parse(login.time);
+        if(unique(links,at-5000,at)!==link)continue;
+        candidates++;
+        steps.push({r:link,basis:'outboundFact'},{r:login,basis:'possibleHop'});
+        if(login.logon){
+          const id=sessionKey(login),previous=sessions.get(id);
+          if(!previous||previous.time>login.time)sessions.set(id,login);
+        }
+      }
     }
     // A second successful sign-in can reuse the same local ID. Keep earlier
     // evidence but stop assigning later activity, even for the same account.
@@ -243,7 +269,7 @@ const Model = (() => {
         steps.push({r,basis:'sameSession'});
     }
     steps.sort((a,b)=>a.r.time.localeCompare(b.r.time));
-    return {anchor,steps,candidates,failed:lead.evidence.length-1,first:lead.evidence[0],
+    return {anchor,steps,candidates,uncertainLink,failed:lead.evidence.length-1,first:lead.evidence[0],
       interrupted:stops.has(anchor.host),ambiguous:ambiguous.size>0,end:new Date(end).toISOString()};
   }
   // This is a new, deliberately narrow output, never a redaction pass over

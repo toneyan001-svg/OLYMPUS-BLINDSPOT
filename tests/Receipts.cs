@@ -14,6 +14,24 @@ static class ReceiptsTest {
     }
     static void Main(){ Run(); }
     internal static void Run() {
+        var watch=new DeliveryWatch();
+        var start=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+        var last=new Dictionary<string,string>();
+        Check(!watch.Refresh(last,start)&&watch.Online==0&&watch.Stale==0,"no alarm for unconfirmed slots");
+        for(int i=1;i<=10;i++)last.Add("PC"+i,start.ToString("o"));
+        Check(!watch.Refresh(last,start.AddSeconds(94.9))&&watch.Online==10,"fresh receipts");
+        last["PC1"]=start.AddSeconds(90).ToString("o");
+        Check(watch.Refresh(last,start.AddSeconds(95))&&watch.Online==1&&watch.Stale==9,"coalesced threshold");
+        Check(!watch.Refresh(last,start.AddSeconds(120)),"one alert per interruption");
+        last.Remove("PC2");
+        Check(!watch.Refresh(last,start.AddSeconds(121))&&watch.Stale==8,"revocation");
+        last["PC3"]=start.AddSeconds(122).ToString("o");
+        Check(!watch.Refresh(last,start.AddSeconds(122))&&watch.Online==2,"recovered");
+        last["PC1"]=start.AddSeconds(200).ToString("o");
+        Check(watch.Refresh(last,start.AddSeconds(217))&&watch.Stale==8,"new outage after recovery");
+        watch.Reset();last.Clear();
+        Check(!watch.Refresh(last,start)&&watch.Stale==0&&watch.Online==0,"restart clears status");
+        Console.WriteLine("Tray delivery thresholds, recovery, grouped warnings and restart verified.");
         var saved=new List<string>();
         var arrived=new List<string>();
         bool diskFull=false;

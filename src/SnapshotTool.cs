@@ -5,6 +5,10 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyVersion("0.3.0.0")]
+[assembly: System.Reflection.AssemblyTitle("BLINDSPOT Snapshot")]
+[assembly: System.Reflection.AssemblyCompany("OLYMPUS.AM")]
+
 namespace Olympus {
     // Local, read-only collection for machines without WebView2. No network listener.
     class SnapshotTool {

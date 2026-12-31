@@ -47,6 +47,33 @@ namespace Olympus {
         bool stateDirty;
         bool closing;
 
+        readonly DeliveryWatch watch=new DeliveryWatch();
+        bool notifyInTray;
+        int trayLanguage;
+        void UpdateTray() {
+            if(!tray.Visible||closing)return;
+            bool warning=watch.Refresh(seen,DateTime.UtcNow);
+            int total=hub==null?0:hub.Labels.Length;
+            var online=new[]{"На связи","Online","Կապված"}[trayLanguage];
+            var stale=new[]{"Нет связи","Stale","Կապ չկա"}[trayLanguage];
+            string title="BLINDSPOT · "+online+" "+watch.Online+"/"+total+" · "+stale+" "+watch.Stale;
+            tray.Text=title.Length>63?title.Substring(0,63):title;
+            if(warning&&notifyInTray) {
+                var text=new[]{
+                    "Более 95 секунд без подтверждения или ошибка часов. Проверьте раздел «Агенты».",
+                    "No recent receipt for 95 seconds, or the clock changed. Check Agents.",
+                    "95 վայրկյան հաստատում չկա կամ ժամացույցը փոխվել է։ Ստուգեք գործակալներին։"
+                }[trayLanguage];
+                try {tray.ShowBalloonTip(5000,"BLINDSPOT",stale+" · "+watch.Stale+". "+text,ToolTipIcon.Warning);}
+                catch(System.ComponentModel.Win32Exception) {
+                    // Shell notifications are optional. The Agents table remains available.
+                }
+            }
+        }
+        void RestoreWindow() {
+            Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;
+            notifyInTray=false;
+        }
         void SetupTeam() {
             confirmed=new ReceiptHistory(privateStore);
             receipts=new Receipts(
@@ -58,11 +85,13 @@ namespace Olympus {
                 });
             tray.Icon=Icon;
             tray.Text="BLINDSPOT";
-            tray.Click+=(s,e)=>{Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;};
+            tray.Click+=(s,e)=>RestoreWindow();
+            tray.BalloonTipClicked+=(s,e)=>RestoreWindow();
             addressTimer.Tick+=(s,e)=>{
                 if(hub==null||closing)return;
                 var current=LocalAddresses();
                 if(!previousIPs.SequenceEqual(current))TeamState(current);
+                else UpdateTray();
             };
             batchTimer.Tick+=(s,e)=>DispatchBatch();
             commitTimer.Tick+=(s,e)=>CommitHistory();
@@ -125,7 +154,7 @@ namespace Olympus {
             addressTimer.Stop();
             batchTimer.Stop();batch.Clear();chars=0;
             receipts.Cancel(null);
-            seen.Clear();stats.Clear();
+            seen.Clear();stats.Clear();watch.Reset();
             var old=hub;
             hub=null;address="";
             if(old!=null)old.Dispose();
@@ -137,6 +166,7 @@ namespace Olympus {
         void TeamState(string[] addresses=null) {
             stateDirty=false;
             previousIPs=addresses??LocalAddresses();
+            UpdateTray();
             Send(new{type="team",address,ips=previousIPs,keep=receipts.Enabled,blocked=receipts.Blocked,
                 pin=hub==null?"":hub.Pin,timesFailed=receipts.Enabled&&confirmed.Failed,
                 devices=hub==null?new object[0]:hub.Labels.Select(label=>(object)new {
@@ -232,8 +262,12 @@ namespace Olympus {
                     confirmed.Forget();
                     privateStore.Delete("history");
                     receipts.Configure(false);commitTimer.Stop();
-                } else if(request=="team:hide") {
-                    tray.Visible=true;Hide();return true;
+                } else if(request=="team:hide"||request=="team:hide:en"||request=="team:hide:hy"||
+                    request=="team:watch:ru"||request=="team:watch:en"||request=="team:watch:hy") {
+                    trayLanguage=request.EndsWith(":en",StringComparison.Ordinal)?1:
+                        request.EndsWith(":hy",StringComparison.Ordinal)?2:0;
+                    notifyInTray=hub!=null&&request.StartsWith("team:watch:",StringComparison.Ordinal);
+                    tray.Visible=true;Hide();UpdateTray();return true;
                 } else if(request=="team:off")Disconnect();
                 else if(request.StartsWith("team:on:",StringComparison.Ordinal))Listen(request.Substring(8));
                 else if(request.StartsWith("team:add:",StringComparison.Ordinal))WriteCard(request.Substring(9));

@@ -49,6 +49,14 @@ with sync_playwright() as p:
             return notes.includes(t('reusedLogon'))&&!notes.includes('budget.xlsx')&&notes.includes('viewer.exe');
           });
         }""")
+        assert page.evaluate("""()=>{
+          const demo=Model.demo();
+          const rows=Model.merge([demo.rows[0],...demo.rows.slice(47)],
+            [{...demo.rows[51],record:'99999',host:'SECOND'}]).rows;
+          const review=Model.follow(rows,Model.investigate(rows).find(a=>a.rule==='sequence'));
+          const html=caseNotes(review,false);
+          return html.includes(t('singleAttempt'))&&html.includes(t('uncertainLink'))&&!html.includes('budget.xlsx');
+        }""")
         el('dialog .trace-step').last.click()
         assert '0xb05' in el('dialog').inner_text() and '4663' in el('dialog').inner_text()
         el('[data-action=close]').click()
@@ -180,6 +188,10 @@ with sync_playwright() as p:
         el('#lang').select_option(locale)
         assert page.evaluate("document.body.scrollWidth<=innerWidth && document.querySelector('.agent-list').scrollWidth<=document.querySelector('.agent-list').parentElement.clientWidth+1")
         assert page.evaluate("document.querySelector('.agent-list').textContent.includes(t('auditDelay'))")
+        el('[data-action=trayWatch]').click()
+        assert page.evaluate('window.request')=='team:watch:'+locale
+        el('[data-action=tray]').click()
+        assert page.evaluate('window.request')==('team:hide' if locale=='ru' else 'team:hide:'+locale)
         assert page.evaluate("document.querySelector('.agent-list .queue-receipt').textContent.includes(t('lastRetry')+' · 1 / 4')")
         assert page.evaluate("auditStatus({last:'now',audit:{retry:{prior:0,included:0},retriedAt:'now'}}).includes(t('checksOnly'))")
         assert page.evaluate("Array.from(document.querySelectorAll('aside, nav button')).every(el=>el.scrollWidth<=el.clientWidth+1)")
@@ -275,6 +287,30 @@ with sync_playwright() as p:
     page.evaluate("receive({data:{type:'restore',payload:'{broken'}})")
     assert page.evaluate("window.request")=='team:invalid'
     assert el('#stats strong').all_inner_texts()[:2]==['2','52']
+    # Longest permitted labels and mixed live / saved receipts in every locale.
+    # Do not let a status or the revoke control disappear off the right edge.
+    page.reload()
+    page.evaluate("""()=>{
+      receive({data:{type:'scan',snapshot:{...Model.demo().hosts[0],rows:[]}}});
+      const at=new Date().toISOString(),address='192.168.222.233';
+      receive({data:{type:'team',address,ips:[address],pin:'AF'.repeat(32),keep:true,
+        devices:Array.from({length:10},(_,i)=>({label:'W'.repeat(31)+i,last:i===2?'':at,previous:i===2?at:'',
+          audit:i===2?null:{scanned:at,rows:3200,unavailable:3,limited:3,empty:5,gap:true,
+            retry:{prior:3200,included:3155},retriedAt:at}}))}});
+    }""")
+    el('nav [data-action=agents]').click()
+    for width in (900,1024,1280,1600):
+        page.set_viewport_size({'width':width,'height':720})
+        for locale in ('hy','ru','en'):
+            el('#lang').select_option(locale)
+            assert el('[data-peer]').count()==el('[data-remove]').count()==10
+            assert el('.queue-receipt').count()==9 and el('.saved-receipt').count()==1
+            assert page.evaluate("""()=>{
+              const list=document.querySelector('.agent-list');
+              const fields=document.querySelectorAll('nav button,.agent-list button,.agent-list small,.agent-list td');
+              return document.documentElement.scrollWidth<=innerWidth && list.scrollWidth<=list.parentElement.clientWidth+1 &&
+                Array.from(fields).every(x=>!x.clientWidth || x.scrollWidth<=x.clientWidth+1);
+            }"""),(width,locale)
     assert not errors,errors
     browser.close()
     print('Desktop bridge, receipts, simulation, replay cutoff, case evidence, 3 languages, import, HTML and checksum verified.')

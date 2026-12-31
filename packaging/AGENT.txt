@@ -1,4 +1,4 @@
-BLINDSPOT Agent 0.2.0 alpha  •  OLYMPUS.AM
+BLINDSPOT Agent 0.3.0 Public Beta 1  •  OLYMPUS.AM
 Windows x64  •  .NET Framework 4.8  •  LAN TCP 47731
 
 RU
@@ -12,6 +12,8 @@ RU
 Агент отправляет выбранные события Windows, включая имена, адреса и пути. Документы не передаются.
 При потере связи сохраняется очередь до 3 200 событий и 6 МиБ на пакет. Возможны пропуски.
 Сворачивание оставляет агент в трее. Закрытие останавливает передачу. При следующем запуске нажмите «Запустить».
+Автозапуск агента при входе в Windows выключен. Включите его отдельно после подключения.
+Снимите флажок для отмены и перед переносом EXE. Остановка действует только до следующего входа.
 Сменился IP того же главного ПК? Остановите передачу, нажмите «Изменить IP главного ПК», сверьте отпечаток и нажмите «Запустить».
 Перед отвязкой дождитесь подтверждения. Отвязка удалит локальный ключ и очередь. Отзовите ключ на главном ПК.
 Если подтверждения нет, оставьте очередь и подключение. Сверьте часы и версии обеих программ. На главном ПК проверьте доступ к диску с историей. После исправления дождитесь автоматического повтора.
@@ -26,6 +28,7 @@ This is the workstation agent. Install the main BlindSpot.exe separately.
 Selected Windows events may include names, addresses and paths. Document contents are excluded.
 An outage queue holds up to 3,200 events with a 6 MiB wire limit. Gaps are possible.
 Minimize to the tray to keep sending. Close to stop. Click Start when you reopen the agent.
+Sign-in startup is off by default. Enable it separately after pairing. Uncheck to cancel or before moving the EXE. Stop applies to this session only.
 If the same main PC has changed IP, stop sending, use Change main PC IP, verify the fingerprint and press Start.
 Wait for receipt before unpairing. Unpair erases the local key and queue. Revoke the key on the main PC.
 If a receipt is missing, keep the queue and pairing. Compare both clocks and app versions. Check access to the history drive on the main PC. After correcting the problem, allow the next automatic retry.
@@ -40,6 +43,7 @@ HY
 Ընտրված գրառումները ներառում են անուններ, հասցեներ և ուղիներ։ Փաստաթղթերի բովանդակությունը չի ուղարկվում։
 Կապի կորստի դեպքում հերթում պահվում է մինչև 3 200 դեպք՝ 6 ՄիԲ սահմանաչափով։ Հնարավոր են բացեր։
 Փոքրացրեք պատուհանը՝ աշխատանքը շարունակելու համար։ Փակելուց հետո նորից սեղմեք «Սկսել»։
+Մուտքի ժամանակ գործակալի գործարկումը լռելյայն անջատված է։ Միացրեք զուգակցելուց հետո։ Անջատելու համար կամ EXE-ն տեղափոխելուց առաջ հանեք նշումը։ Դադարեցումը գործում է մինչև հաջորդ մուտքը։
 Նույն սարքի IP-ի փոփոխության դեպքում դադարեցրեք փոխանցումը, փոխեք IP-ն, ստուգեք մատնահետքը և սեղմեք «Սկսել»։
 Մինչև անջատելը սպասեք հաստատմանը։ Անջատումը ջնջում է տեղային բանալին և հերթը։ Չեղարկեք բանալին գլխավոր սարքում։
 Եթե հաստատումը չի ստացվել, պահպանեք հերթը և զուգակցումը։ Համեմատեք ժամացույցները և ծրագրերի տարբերակները։ Գլխավոր սարքում ստուգեք պատմության սկավառակի հասանելիությունը։ Սպասեք հաջորդ ավտոմատ փորձին։

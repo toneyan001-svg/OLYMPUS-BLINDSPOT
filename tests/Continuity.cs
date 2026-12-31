@@ -119,6 +119,9 @@ namespace Olympus {
                                 cycle,retained,elapsed,process.WorkingSet64/1048576);
                         }
                         if(cycle==4) {
+                            UpdateTray();
+                            if(watch.Online!=9||watch.Stale!=1||!tray.Text.Contains("9/10")||notifyInTray)
+                                throw new InvalidDataException();
                             Disconnect();
                             StartReceiver(IPAddress.Loopback,0);TeamState();
                             await AssertView("team.devices.length===10 && team.devices.every(d=>"+
@@ -136,6 +139,8 @@ namespace Olympus {
                     "agentStatus(d)==='online' && (d.label==='LIVE-10'?d.audit.rows===650 && "+
                     "d.audit.retry.prior===550 && d.audit.retry.included===550:d.audit.rows===250&&!d.audit.retry)})";
                 await AssertView(complete,6);
+                UpdateTray();
+                if(watch.Stale!=0||watch.Online!=10||!tray.Text.Contains("10/10"))throw new InvalidDataException();
                 await view.CoreWebView2.ExecuteScriptAsync("sessions.local=empty();render();true");
                 TeamRequest("team:init");
                 await AssertView(complete,7);

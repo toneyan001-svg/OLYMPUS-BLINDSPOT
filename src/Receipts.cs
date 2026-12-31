@@ -4,6 +4,29 @@ using System.Linq;
 using System.Threading.Tasks;
 
 namespace Olympus {
+    // Refresh on the UI timer even while the WebView is hidden. Only labels
+    // confirmed in this listener session may be reported as overdue.
+    internal sealed class DeliveryWatch {
+        HashSet<string> overdue=new HashSet<string>();
+        internal int Online {get;private set;}
+        internal int Stale {get{return overdue.Count;}}
+        internal void Reset() {overdue.Clear();Online=0;}
+        internal bool Refresh(IDictionary<string,string> seen,DateTime now) {
+            var next=new HashSet<string>();
+            foreach(var item in seen) {
+                DateTime time;
+                if(!DateTime.TryParseExact(item.Value,"o",System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out time)||
+                    time.Kind!=DateTimeKind.Utc||time>now||(now-time).TotalSeconds>=95)
+                    next.Add(item.Key);
+            }
+            bool changed=next.Any(label=>!overdue.Contains(label));
+            overdue=next;
+            Online=seen.Count-Stale;
+            return changed;
+        }
+    }
+
     // Only the UI thread mutates these collections. Socket tasks wait for the
     // associated completion, never for a lock held by a form or file dialog.
     internal sealed class Receipts {

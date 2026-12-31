@@ -1,15 +1,15 @@
 ﻿Unicode true
 !include "MUI2.nsh"
-Name "BLINDSPOT"
-OutFile "..\build\BlindSpot-0.2.0-Setup.exe"
+Name "BLINDSPOT 0.3.0 Public Beta 1"
+OutFile "..\build\BlindSpot-0.3.0-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OlympusBlindSpot"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.2.0.0"
+VIProductVersion "0.3.0.0"
 VIAddVersionKey "ProductName" "BLINDSPOT"
-VIAddVersionKey "FileDescription" "BLINDSPOT x64 Setup"
-VIAddVersionKey "FileVersion" "0.2.0"
+VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 1 x64 Setup"
+VIAddVersionKey "FileVersion" "0.3.0"
 VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
 !define MUI_ICON "..\build\olympus.ico"
 !define MUI_UNICON "..\build\olympus.ico"
@@ -99,7 +99,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "BLINDSPOT"
   WriteRegStr HKCU "${KEY}" "Publisher" "OLYMPUS.AM"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.3.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\BlindSpot.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
@@ -111,6 +111,14 @@ Section "Uninstall"
   !insertmacro CheckProfile
   Delete "$SMPROGRAMS\BLINDSPOT.lnk"
   Delete "$DESKTOP\BLINDSPOT.lnk"
+  ; Keep other installations, other startup entries and all audit data.
+  SetRegView 64
+  ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OLYMPUS.AM BLINDSPOT Agent"
+  ${If} $1 == '"$INSTDIR\BlindSpotAgent.exe" --sign-in'
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OLYMPUS.AM BLINDSPOT Agent"
+    Delete "$LOCALAPPDATA\OlympusBlindSpot\Private\agent-sign-in"
+  ${EndIf}
+  SetRegView 32
   Delete "$INSTDIR\BlindSpot.exe"
   Delete "$INSTDIR\BlindSpotAgent.exe"
   Delete "$SMPROGRAMS\BLINDSPOT Agent.lnk"
