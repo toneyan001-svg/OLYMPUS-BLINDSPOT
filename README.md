@@ -1,3 +1,5 @@
+<img src="ui/mark.svg" width="64" height="64" alt="">
+
 # BLINDSPOT
 
 **47 failed sign-ins. One successful remote login. What happened next?**
@@ -110,6 +112,8 @@ node --test tests/model.test.js
 ```
 
 The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. For the optional UI suite install Python Playwright and Chromium, then run `python tests/interface.py`. It combines ten synthetic hosts and tests replay, language switching, reports, import validation and the desktop bridge contract. No signing certificate or open-source license is included. Third-party WebView2 notices are bundled with the application.
+
+The shared shield is stored in [ui/mark.svg](ui/mark.svg). Windows builds use [ui/mark.ico](ui/mark.ico) at ten resolutions. The optional [icon generator](packaging/icon.mjs) documents how to rebuild it when the source changes.
 
 On the disposable Windows runner, **Windows desktop checks** also exercises the tray console with ten separate test processes. One test restores ten full 3,200-row queues. A separate run uses six rounds at 30-second intervals. One test process connects to a deliberately unavailable loopback port for four rounds. The test checks stale status, listener restart, delivery of 550 queued rows plus 100 fresh rows and restoration of all 7,500 distinct events. Invitations and test profiles are temporary. The CI entry points are removed before packaging.
 

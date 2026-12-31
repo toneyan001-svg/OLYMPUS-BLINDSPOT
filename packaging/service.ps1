@@ -7,8 +7,7 @@ if ($Test -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne '
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $dir = 'build\service'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-python packaging\icon.py build\service.ico
-if ($LASTEXITCODE -ne 0) { throw 'Service icon generation failed' }
+Copy-Item ui\mark.ico build\service.ico -Force
 $options = @('/codepage:65001','/nologo','/langversion:5','/platform:x64','/optimize+',
     '/r:System.ServiceProcess.dll','/r:System.Windows.Forms.dll','/r:System.Security.dll',
     '/r:System.Runtime.Serialization.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll',

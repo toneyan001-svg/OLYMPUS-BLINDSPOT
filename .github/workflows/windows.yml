@@ -171,7 +171,7 @@ jobs:
 
           [Investigate 47 failed sign-ins in the browser](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/) · [Русский](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy)
 
-          **Beta 4** simplifies the sidebar, window titles and exported report headers. The footer shows the local or receiver status and version. Investigation rules and saved profiles are unchanged.
+          **Beta 4** brings the new shield icon to the desktop app, agent, installer, browser demo and reports. It simplifies window titles and removes repeated branding. The footer shows the local or receiver status and version. Investigation rules and saved profiles are unchanged.
 
           The archive and parser have synthetic checks on Windows Server runners. Full Windows Server support remains unverified. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed. The optional pre-sign-in service is a separate lab prototype and is not included in these release files.
 

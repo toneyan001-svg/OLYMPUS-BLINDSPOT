@@ -7,7 +7,7 @@ button.primary:hover{background:#92f7e2} button.flat{background:none;border-colo
 button.flat:hover{text-decoration:underline}
 aside{width:213px;border-right:1px solid var(--line);display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;background:#0d1520;padding:0 15px;overflow:auto}
 .brand{display:flex;align-items:center;font-weight:770;font-size:19px;letter-spacing:1.8px;gap:11px;margin:25px 6px 35px;line-height:1.2}
-.brand small{display:block;color:var(--mint);letter-spacing:3.15px;font-weight:600;font-size:10px;margin-top:4px}
+.brand svg{width:44px;height:44px}.brand small{display:block;color:var(--mint);letter-spacing:3.15px;font-weight:600;font-size:10px;margin-top:4px}
 nav button{display:flex;align-items:center;width:100%;text-align:left;gap:7px;padding:11px 12px;margin:4px 0;background:none;color:#b6c6db;border-color:transparent;font-weight:500;font-size:14px}
 nav button.active{color:var(--mint);background:#12332f;border-color:#1a463e}
 nav small,.label{display:block;text-transform:uppercase;letter-spacing:1.5px;font-size:10px;font-weight:650;color:var(--muted)}
@@ -54,7 +54,7 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 @media(max-width:760px){aside{position:static;width:auto;padding:10px}.brand{margin:5px}nav{display:flex;overflow:auto}nav button{white-space:nowrap}nav small,.foot{display:none}main{margin-left:0}#stats{grid-template-columns:1fr 1fr}.filters{flex-wrap:wrap}.edge{gap:5px;padding:8px}.panel{overflow:auto}header,section{padding:10px}}
 @media print{aside,header,.filters,#titlebar button,#period,#timeline,.flat,#toast{display:none!important}main{margin:0}.panel{break-inside:avoid}body{background:white;color:#111}.panel,.card{background:white}*{color:#111!important}}
 .brand{font-size:16px;letter-spacing:1px;gap:8px}.brand small{letter-spacing:2px;font-size:10px}
-@media(max-width:1150px){.brand{font-size:14px;letter-spacing:.7px}.brand svg{width:34px}.brand small{font-size:9px}}
+@media(max-width:1150px){.brand{font-size:14px;letter-spacing:.7px}.brand svg{width:36px;height:36px}.brand small{font-size:9px}}
 
 .agent-summary{padding:13px 19px;gap:20px;border-bottom:1px solid var(--line)}
 .agent-summary b{margin-left:4px;font-weight:650}

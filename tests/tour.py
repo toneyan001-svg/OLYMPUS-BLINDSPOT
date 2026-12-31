@@ -1,5 +1,6 @@
 """Check public tour and optionally capture the synthetic screens for the README."""
 import os
+import base64
 from pathlib import Path
 import sys
 from playwright.sync_api import sync_playwright
@@ -15,6 +16,11 @@ with sync_playwright() as p:
     page.goto(page_file.as_uri()+'?lang=en')
     assert page.title() == 'BLINDSPOT · Windows incident replay demo'
     el = page.locator
+    icon=el('link[rel=icon]').get_attribute('href')
+    assert base64.b64decode(icon.split(',',1)[1])==(root/'ui/mark.svg').read_bytes()
+    assert el('.brand svg').get_attribute('viewBox')=='0 0 128 128'
+    assert el('.brand svg path').count()==3
+    assert el('.brand svg path').last.get_attribute('fill')=='#FF2338'
     assert el('#input, #open, nav [data-action=agents]').count() == 0
     assert el('#stats strong').all_inner_texts()[:3] == ['2', '54', '2']
     assert not el('#scan').is_visible()

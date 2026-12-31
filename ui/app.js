@@ -401,12 +401,13 @@ async function importFiles(files){
     sessions.data=data;switchMode('data');
   }catch{toast(t('bad'));}
 }
+const reportMark=/*REPORT_MARK*/"";
 function reportShell(title,scope,body){
   const css=`
     *{box-sizing:border-box}
     body{font:15px/1.5 "Segoe UI",Arial,sans-serif;max-width:1160px;margin:32px auto;color:#162838;padding:0 24px;overflow-wrap:anywhere}
     header{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;border-top:5px solid #087967;padding:16px 0}
-    header b{letter-spacing:2px}header em{font:600 12px "Segoe UI",sans-serif;color:#087967}
+    header svg{width:32px;height:32px;vertical-align:middle;margin-right:10px}header b{letter-spacing:2px}header em{font:600 12px "Segoe UI",sans-serif;color:#087967}
     h1{font-size:30px;line-height:1.25;margin:14px 0 6px;letter-spacing:-.6px}h2{font-size:20px;margin:28px 0 10px}h3{font-size:16px;margin:0}
     h1,h2,h3{break-after:avoid}p{margin:8px 0 12px}small,.muted{display:block;color:#476076}.amber{color:#974a00}
     article,td,th{padding:11px 10px;border-bottom:1px solid #d3dde4;text-align:left;vertical-align:top}th{background:#f0f5f7}
@@ -427,7 +428,7 @@ function reportShell(title,scope,body){
   const head='<!doctype html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\';form-action \'none\'">'+
     '<title>BLINDSPOT · '+title+'</title><style>'+css+'</style></head>';
-  return head+'<body><header><b>BLINDSPOT &nbsp; <em>OLYMPUS</em></b><small>'+now+'</small></header>'+
+  return head+'<body><header><b>'+reportMark+'BLINDSPOT &nbsp; <em>OLYMPUS</em></b><small>'+now+'</small></header>'+
     '<h1>'+title+'</h1><div class="muted">'+scope+'</div>'+body+'<footer>'+t('unknown')+'</footer></body></html>';
 }
 function metrics(pairs){

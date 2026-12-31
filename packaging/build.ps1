@@ -18,8 +18,7 @@ Copy-Item build\sdk\NOTICE.txt build\app\WebView2-NOTICE.txt
 Copy-Item packaging\START.txt build\app
 python packaging\bundle.py build\app\Viewer.html
 Check-Result
-python packaging\icon.py build\olympus.ico
-Check-Result
+Copy-Item ui\mark.ico build\olympus.ico -Force
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Drawing.dll',
   '/r:System.Windows.Forms.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll','/r:build\app\Microsoft.Web.WebView2.Core.dll',

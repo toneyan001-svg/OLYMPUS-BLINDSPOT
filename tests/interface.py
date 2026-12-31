@@ -71,6 +71,7 @@ with sync_playwright() as p:
         }""")
         with page.expect_download() as casefile:el('dialog [data-action=saveCase]').click()
         case=Path(casefile.value.path()).read_text(encoding='utf-8')
+        assert 'viewBox="0 0 128 128"' in case and '#FF2338' in case
         assert '<em>OLYMPUS</em>' in case and 'OLYMPUS.AM' not in case
         assert '85/100' in case and 'budget.xlsx' in case and '<button' not in case and '<script' not in case
         el('dialog .trace-step').last.click()

@@ -1,6 +1,8 @@
 """Bundle the offline console into the single HTML resource used by WebView2."""
 from pathlib import Path
 import sys
+import base64
+import json
 
 base=Path(__file__).resolve().parents[1]/'ui'
 page=(base/'index.html').read_text(encoding='utf-8')
@@ -8,6 +10,15 @@ for token,path in [('STYLE','style.css'),('MODEL','model.js'),('I18N','i18n.js')
     body=(base/path).read_text(encoding='utf-8')
     assert '</script' not in body.lower()
     page=page.replace('/*'+token+'*/',body)
+# Preserve the supplied vector paths. The adjacent product name already
+# identifies the application, so this decorative mark needs no spoken label.
+source=(base/'mark.svg').read_bytes()
+svg=source.decode('utf-8')
+assert svg.startswith('<svg ') and 'viewBox="0 0 128 128"' in svg and svg.rstrip().endswith('</svg>')
+mark='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true">'+svg.split('>',1)[1].strip()
+page=page.replace('<!--OLYMPUS_MARK-->',mark)
+page=page.replace('<!--OLYMPUS_ICON-->','data:image/svg+xml;base64,'+base64.b64encode(source).decode('ascii'))
+page=page.replace('/*REPORT_MARK*/""',json.dumps(mark))
 if '--demo' in sys.argv:
     page=page.replace('<html lang="ru">','<html lang="en" data-tour>')
     page=page.replace('<title>BLINDSPOT</title>',"""<title>BLINDSPOT · Windows incident replay demo</title>
