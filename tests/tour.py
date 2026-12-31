@@ -13,6 +13,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('request', lambda req: errors.append(req.url) if req.url.startswith('http') else None)
     page.goto(page_file.as_uri()+'?lang=en')
+    assert page.title() == 'BLINDSPOT · Windows incident replay demo'
     el = page.locator
     assert el('#input, #open, nav [data-action=agents]').count() == 0
     assert el('#stats strong').all_inner_texts()[:3] == ['2', '54', '2']

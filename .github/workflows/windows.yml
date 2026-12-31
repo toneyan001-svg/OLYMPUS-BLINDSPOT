@@ -167,7 +167,7 @@ jobs:
           cp desktop/app/Viewer.html BlindSpot-Viewer.html
           sha256sum BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip > SHA256SUMS.txt
           cat > notes.md <<'NOTES'
-          Windows x64 public test build from OLYMPUS.AM. Unsigned. Install the console on one administrator PC. Each authorized workstation needs only BlindSpotAgent.exe and a separate private invitation. Compare the full fingerprint before approving. Sign-in startup is optional and off by default.
+          BLINDSPOT for Windows x64 is a public test build. The files are unsigned. Install the console on one administrator PC. Each authorized workstation needs only BlindSpotAgent.exe and a separate private invitation. Compare the full fingerprint before approving. Sign-in startup is optional and off by default.
 
           [Investigate 47 failed sign-ins in the browser](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/) · [Русский](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy)
 
@@ -180,7 +180,7 @@ jobs:
           echo >> notes.md
           echo "[Инструкция на русском](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/LAN-RU.md) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
           gh release create v0.3.0-beta.3 --prerelease --target "$GITHUB_SHA" \
-            --title "BLINDSPOT 0.3.0 Public Beta 3 · OLYMPUS.AM" --notes-file notes.md \
+            --title "BLINDSPOT 0.3.0 Public Beta 3" --notes-file notes.md \
             BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip SHA256SUMS.txt
           mkdir downloaded
           gh release download v0.3.0-beta.3 --dir downloaded

@@ -10,7 +10,7 @@ for token,path in [('STYLE','style.css'),('MODEL','model.js'),('I18N','i18n.js')
     page=page.replace('/*'+token+'*/',body)
 if '--demo' in sys.argv:
     page=page.replace('<html lang="ru">','<html lang="en" data-tour>')
-    page=page.replace('<title>BLINDSPOT</title>',"""<title>BLINDSPOT by OLYMPUS.AM · Windows incident replay demo</title>
+    page=page.replace('<title>BLINDSPOT</title>',"""<title>BLINDSPOT · Windows incident replay demo</title>
 <meta name="description" content="Replay 47 sign-in failures, a remote logon and a possible second host. Explore a synthetic Windows investigation in English, Armenian or Russian.">
 <meta property="og:title" content="BLINDSPOT · Replay a Windows incident">
 <meta property="og:description" content="What happened after 47 failed sign-ins? Open a sample investigation in your browser.">

@@ -1,4 +1,4 @@
-# BLINDSPOT · OLYMPUS.AM
+# BLINDSPOT
 
 **47 failed sign-ins. One successful remote login. What happened next?**
 
