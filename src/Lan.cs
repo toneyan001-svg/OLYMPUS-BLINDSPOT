@@ -96,23 +96,27 @@ namespace Olympus {
             return BitConverter.ToString(b).Replace("-","");
         }
         internal static string KeyHash(string key) {return Digest(Encoding.ASCII.GetBytes(key));}
-        static byte[] Exact(Stream stream,int size) {
+        // One read can complete with fewer bytes than requested. Await each
+        // fragment without occupying a pool worker while a paired PC is slow.
+        static async Task<byte[]> ExactAsync(Stream stream,int size) {
             byte[] data=new byte[size];
             for(int at=0;at<size;) {
-                int n=stream.Read(data,at,size-at);
-                if(n==0) throw new EndOfStreamException();
+                int n=await stream.ReadAsync(data,at,size-at).ConfigureAwait(false);
+                if(n==0)throw new EndOfStreamException();
                 at+=n;
             }
             return data;
         }
-        internal static byte[] Frame(Stream stream) {
-            int n=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(Exact(stream,4),0));
-            if(n<=0 || n>Max) throw new InvalidDataException();
-            return Exact(stream,n);
+        internal static async Task<byte[]> FrameAsync(Stream stream) {
+            var header=await ExactAsync(stream,4).ConfigureAwait(false);
+            int n=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(header,0));
+            if(n<=0||n>Max)throw new InvalidDataException();
+            return await ExactAsync(stream,n).ConfigureAwait(false);
         }
-        internal static string ReadHash(Stream stream) {
-            string key=Encoding.ASCII.GetString(Exact(stream,64));
-            if(!Hex(key)) throw new InvalidDataException();
+        internal static async Task<string> ReadHashAsync(Stream stream) {
+            var bytes=await ExactAsync(stream,64).ConfigureAwait(false);
+            string key=Encoding.ASCII.GetString(bytes);
+            if(!Hex(key))throw new InvalidDataException();
             return KeyHash(key);
         }
         static readonly string[] UtcFormats={"yyyy-MM-ddTHH:mm:ss.fff'Z'","yyyy-MM-ddTHH:mm:ss.fffffff'Z'"};
@@ -341,8 +345,8 @@ namespace Olympus {
                     using(stopped.Token.Register(client.Close))
                     using(var timeout=new Timer(_=>client.Close(),null,15000,Timeout.Infinite))
                     using(var tls=new SslStream(client.GetStream(),false)) {
-                        tls.AuthenticateAsServer(identity,false,SslProtocols.Tls12,false);
-                        string hash=Lan.ReadHash(tls);
+                        await tls.AuthenticateAsServerAsync(identity,false,SslProtocols.Tls12,false).ConfigureAwait(false);
+                        string hash=await Lan.ReadHashAsync(tls).ConfigureAwait(false);
                         Membership member;
                         lock(gate) {
                             member=members.FirstOrDefault(m=>m.hash==hash);
@@ -353,7 +357,7 @@ namespace Olympus {
                         // Never write to the network under the membership lock.
                         if(admitted==null){tls.WriteByte((byte)Refusal.Busy);return;}
                         tls.WriteByte(1);
-                        var body=Lan.Frame(tls);
+                        var body=await Lan.FrameAsync(tls).ConfigureAwait(false);
                         Snapshot snap;
                         var issue=Refusal.InvalidAudit;
                         try {snap=Lan.Validate(Lan.Decode<Snapshot>(body),member.label,out issue);}

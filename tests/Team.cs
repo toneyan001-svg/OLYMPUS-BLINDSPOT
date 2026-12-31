@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
+using System.Net.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -122,12 +124,28 @@ static class TeamTest {
                 ExpectStage(DeliveryStage.Admission,()=>Lan.UploadTo(loop,hub.ActivePort,bad,sample,token));
                 Check(arrivals.Count==0);
                 Console.WriteLine("Unauthorized token and wrong receiver pin rejected.");
+                // One slow peer has not started TLS and another has not
+                // finished its invitation. Both stay on the isolated loopback
+                // listener while all ten enrolled peers send their audits.
+                using(var idle=new TcpClient(AddressFamily.InterNetwork))
+                using(var partial=new TcpClient(AddressFamily.InterNetwork))
                 using(var start=new Barrier(cards.Length)) {
-                    var senders=cards.Select(card=>Task.Factory.StartNew(()=>{
-                        if(!start.SignalAndWait(TimeSpan.FromSeconds(15)))throw new TimeoutException();
-                        Lan.UploadTo(loop,hub.ActivePort,card,sample,token);
-                    },token,TaskCreationOptions.LongRunning,TaskScheduler.Default)).ToArray();
-                    Task.WaitAll(senders);
+                    var clock=System.Diagnostics.Stopwatch.StartNew();
+                    idle.Connect(loop,hub.ActivePort);
+                    partial.Connect(loop,hub.ActivePort);
+                    var pin=hub.Pin;
+                    using(var tls=new SslStream(partial.GetStream(),false,(sender,cert,chain,errors)=>
+                            cert!=null&&Lan.Digest(cert.GetRawCertData())==pin)) {
+                        tls.AuthenticateAsClient("olympus.local",null,System.Security.Authentication.SslProtocols.Tls12,false);
+                        tls.WriteByte((byte)'A');
+                        var senders=cards.Select(card=>Task.Factory.StartNew(()=>{
+                            if(!start.SignalAndWait(TimeSpan.FromSeconds(15)))throw new TimeoutException();
+                            Lan.UploadTo(loop,hub.ActivePort,card,sample,token);
+                        },token,TaskCreationOptions.LongRunning,TaskScheduler.Default)).ToArray();
+                        Task.WaitAll(senders);
+                        Check(clock.ElapsedMilliseconds<15000&&!idle.Client.Poll(0,SelectMode.SelectRead));
+                        Console.WriteLine("Ten TLS deliveries alongside two incomplete peers verified in {0} ms.",clock.ElapsedMilliseconds);
+                    }
                 }
                 Check(arrivals.Count==10 && arrivals.Select(a=>a.host).Distinct().Count()==10);
                 Check(arrivals.All(s=>s.host==s.rows[0].host&&s.host!="spoof"));

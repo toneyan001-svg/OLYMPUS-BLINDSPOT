@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Olympus;
 
 static class OutboxTest {
@@ -16,6 +17,48 @@ static class OutboxTest {
             host=s.host,channel="Security",kind="failed",record=i.ToString(),code=4625
         });
         return s;
+    }
+    // Deliberately fragment both the header and the payload. A synchronous
+    // read is a test failure, including in the invitation stage.
+    sealed class Fragments:MemoryStream {
+        internal Fragments(byte[] bytes):base(bytes,false){}
+        public override int Read(byte[] buffer,int offset,int count) {
+            throw new InvalidOperationException("Unexpected blocking read");
+        }
+        public override async Task<int> ReadAsync(byte[] buffer,int offset,int count,CancellationToken token) {
+            await Task.Yield();
+            token.ThrowIfCancellationRequested();
+            return base.Read(buffer,offset,Math.Min(2,count));
+        }
+    }
+    static byte[] Header(int n) {
+        return BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(n));
+    }
+    static async Task TestFragments() {
+        var secret=Lan.NewKey();
+        var credential=System.Text.Encoding.ASCII.GetBytes(secret);
+        var payload=Lan.Encode(Sample(0,2));
+        using(var wire=new Fragments(credential.Concat(Header(payload.Length)).Concat(payload).Concat(new byte[]{42}).ToArray())) {
+            Check(await Lan.ReadHashAsync(wire)==Lan.KeyHash(secret),"partial authentication reads");
+            Check((await Lan.FrameAsync(wire)).SequenceEqual(payload)&&wire.Position==wire.Length-1,"read exactly one frame");
+        }
+        foreach(int n in new[]{0,-1,Lan.Max+1,Int32.MaxValue}) {
+            using(var wire=new Fragments(Header(n))) {
+                try {await Lan.FrameAsync(wire);throw new Exception("Frame length accepted");}
+                catch(InvalidDataException){Check(wire.Position==4,"reject length before body");}
+            }
+        }
+        foreach(byte[] cut in new[]{new byte[0],Header(1).Take(3).ToArray(),Header(4).Concat(new byte[]{1,2,3}).ToArray()}) {
+            using(var wire=new Fragments(cut)) {
+                try {await Lan.FrameAsync(wire);throw new Exception("Truncated frame accepted");}
+                catch(EndOfStreamException){}
+            }
+        }
+        using(var wire=new Fragments(credential.Take(63).ToArray())) {
+            try {await Lan.ReadHashAsync(wire);throw new Exception("Truncated credential accepted");}
+            catch(EndOfStreamException){}
+        }
+        Console.WriteLine("Asynchronous fragmented invitation, frame length, payload and EOF checks passed.");
     }
     static void TestSchema() {
         var source=Sample(1,1);
@@ -117,6 +160,7 @@ static class OutboxTest {
     }
     static void Main(){ Run(); }
     internal static void Run() {
+        TestFragments().GetAwaiter().GetResult();
         TestSchema();
         var window=new AdmissionWindow();
         Check(window.TryStart("one",0)&&window.TryStart("two",0),"independent senders");
