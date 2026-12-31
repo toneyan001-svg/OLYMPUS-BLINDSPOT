@@ -15,7 +15,7 @@ using Olympus;
 // listener can be activated through a production invitation or the renderer.
 namespace Olympus {
     sealed partial class Desktop {
-        static void RunClients(Invitation[] cards,int port) {
+        static void RunClients(Invitation[] cards,int port,bool burst=false) {
             var clients=new List<Process>();
             var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ProcessAgent.exe");
             try {
@@ -29,6 +29,7 @@ namespace Olympus {
                     using(var pipe=clients[n].StandardInput) {
                         pipe.WriteLine(port.ToString(CultureInfo.InvariantCulture));
                         pipe.WriteLine(Convert.ToBase64String(Lan.Encode(cards[n])));
+                        pipe.WriteLine(burst?"burst":"single");
                     }
                 }
                 var deadline=Stopwatch.StartNew();
@@ -121,7 +122,31 @@ namespace Olympus {
             var result=await view.CoreWebView2.ExecuteScriptAsync(
                 "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===1 && "+
                 "sessions.local.rows.filter(r=>r.host===d.label&&r.record==='71001').length===1)");
-            return result=="true";
+            if(result!="true")return false;
+            Console.WriteLine("Ten agent test processes, consent, protected retry and independent UI receipts verified.");
+            // A hidden WebView must still confirm a burst within the ordinary
+            // transport deadlines. Do not relax timers for a headless runner.
+            Disconnect();
+            StartReceiver(IPAddress.Loopback,0);
+            TeamState();
+            testPort=hub.ActivePort;
+            var clock=Stopwatch.StartNew();
+            TeamRequest("team:hide");
+            try {
+                if(Visible||!tray.Visible)return false;
+                await Task.Run(()=>RunClients(cards,testPort,true));
+                var complete=await view.CoreWebView2.ExecuteScriptAsync(
+                    "!historyProblem && team.devices.length===10 && team.devices.every(d=>d.audit?.rows===251 && "+
+                    "sessions.local.rows.filter(r=>r.host===d.label&&r.record==='71002').length===1 && "+
+                    "sessions.local.rows.filter(r=>r.host===d.label&&r.kind==='process'&&r.detail.endsWith('пример.exe')).length===250)");
+                if(complete!="true")return false;
+                var history=new LocalStore(root).Read("history");
+                if(!Encoding.UTF8.GetString(history).Contains("Թեստ-"+new String('界',290)+"-пример.exe"))return false;
+                Console.WriteLine("Tray burst verified: ten processes, 2510 rows, elapsed ms {0}, checkpoint bytes {1}.",
+                    clock.ElapsedMilliseconds,history.Length);
+                return true;
+            } finally {Show();tray.Visible=false;}
+
         }
     }
 }
@@ -164,7 +189,7 @@ class WindowsTest {
             if(ready!="true"){poll.Start();return;}
             try {
                 if(!await app.TestDelivery(TeamTest.Sample(snap),root)) throw new InvalidDataException();
-                Console.WriteLine("Ten agent test processes, consent, protected retry and independent UI receipts verified.");
+                Console.WriteLine("All delivery checks passed.");
             } catch(Exception ex) {
                 Console.WriteLine("End-to-end delivery failed: "+ex.GetType().Name);
                 code=5;app.Close();return;

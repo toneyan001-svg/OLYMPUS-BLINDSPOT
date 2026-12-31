@@ -21,6 +21,8 @@ internal static class ProcessAgent {
             int port=Int32.Parse(input.ReadLine(),CultureInfo.InvariantCulture);
             phase=2;
             var card=Lan.Decode<Invitation>(Convert.FromBase64String(input.ReadLine()));
+            bool burst=input.ReadLine()=="burst";
+            int expected=burst?251:1;
             phase=3;
             var store=new LocalStore(root);
             using(store.Acquire(true)) {
@@ -31,15 +33,24 @@ internal static class ProcessAgent {
                 phase=6;
                 var audit=new Snapshot{host="SYNTHETIC",at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)};
                 foreach(var q in Collector.Queries)
-                    audit.checks.Add(new Check{channel=q.Channel,group=q.Group,count=q.Group=="login"?1:0});
+                    audit.checks.Add(new Check{channel=q.Channel,group=q.Group,
+                        count=q.Group=="login"?1:burst&&q.Channel=="Security"&&q.Group=="process"?250:0});
                 audit.rows.Add(new Row{host=audit.host,time=audit.at,kind="remote",channel="Security",
-                    code=4624,record="71001",account="LAB\\synthetic",source="192.0.2.10",logon="0xc01"});
+                    code=4624,record=burst?"71002":"71001",account="LAB\\synthetic",source="192.0.2.10",logon="0xc01"});
+                if(burst) {
+                    string path="C:\\Lab\\Թեստ-"+new String('界',290)+"-пример.exe";
+                    for(int i=0;i<250;i++)audit.rows.Add(new Row {
+                        host=audit.host,time=audit.at,kind="process",channel="Security",code=4688,
+                        account="LAB\\synthetic",logon="0xc01",detail=path,
+                        record=(75000+i).ToString(CultureInfo.InvariantCulture)
+                    });
+                }
                 var offline=new Outbox(store,card).Transfer(audit,CancellationToken.None,
                     (a,s,c)=>{throw new IOException("Simulated offline");});
                 if(offline.delivered)return 13;
             }
             // Reopen from the protected pairing and queue, as the agent does
-            // after a restart. A second identical scan must deliver one row.
+            // after a restart. A second identical scan must preserve the exact count.
             phase=7;
             store=new LocalStore(root);
             using(store.Acquire(true)) {
@@ -47,12 +58,12 @@ internal static class ProcessAgent {
                 var box=new Outbox(store,saved);
                 phase=8;
                 var audit=box.Pending();
-                if(audit==null||audit.rows.Count!=1||box.Last()!="")return 14;
+                if(audit==null||audit.rows.Count!=expected||box.Last()!="")return 14;
                 phase=9;
                 var sent=box.Transfer(audit,CancellationToken.None,
                     (a,s,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,s,c));
                 if(!sent.delivered)return 20+(int)sent.problem;
-                if(sent.count!=1||box.Pending()!=null||box.Last()!=sent.at)return 15;
+                if(sent.count!=expected||sent.gap||box.Pending()!=null||box.Last()!=sent.at)return 15;
             }
             return 0;
         } catch(Exception ex) {

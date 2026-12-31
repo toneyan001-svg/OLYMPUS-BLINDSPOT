@@ -75,3 +75,13 @@ dl{display:grid;grid-template-columns:32% 1fr;gap:9px}dd,dt{margin:0;overflow-wr
 #health[hidden]{display:none}
 #health{min-height:28px;line-height:1.4}
 @media print{#health{display:none}}
+#titlebar{margin-bottom:16px}
+@media(min-width:761px){
+  nav button{min-width:0;overflow-wrap:anywhere}
+  html:lang(hy) nav button{font-size:13px;gap:7px;padding-inline:8px}
+  html:lang(hy) nav button svg{margin-right:0}
+  html:lang(hy) .foot{padding-inline:7px}
+}
+@media(min-width:761px) and (max-width:1150px){
+  html:lang(hy) nav button{font-size:12px;gap:5px;padding-inline:6px}
+}

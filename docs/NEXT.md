@@ -27,7 +27,7 @@ The [ten-process integration run](https://github.com/toneyan001-svg/OLYMPUS-BLIN
 
 ## Next work in priority order
 
-1. Measure retry latency, memory and UI responsiveness across repeated ten-agent bursts on disposable Windows. Test large, long-path Unicode batches, receiver interruption during a write, cancellation and window minimization. Keep production timeouts and assertions. Record only counts and durations.
+1. Extend the hidden-window test beyond the existing 2,510-row Unicode burst. Measure retry latency, memory and UI responsiveness across repeated ten-agent bursts on disposable Windows. Test larger batches and receiver interruption during a write. Keep production timeouts and assertions. Record only counts and durations.
 2. Improve continuity across receiver restarts. Show the last **previously confirmed** receipt from protected history separately from current-session connectivity. Key it to the enrollment, invalidate it on revocation and never show a replacement enrollment as online. Keep disk history opt-in.
 3. Test history capacity across multiple overlapping scans. Show which hosts lost rows when the shared limit is reached. Keep an explicit gap indication and do not interpret no matches as complete coverage.
 4. Exercise keyboard navigation, display scaling, non-ASCII profile paths, denied event-log access and offline setup prerequisites. Verify the packages again on a clean isolated Windows image before considering a release.

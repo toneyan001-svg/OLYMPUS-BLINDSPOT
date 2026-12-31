@@ -168,6 +168,7 @@ with sync_playwright() as p:
         el('#lang').select_option(locale)
         assert page.evaluate("document.body.scrollWidth<=innerWidth && document.querySelector('.agent-list').scrollWidth<=document.querySelector('.agent-list').parentElement.clientWidth+1")
         assert page.evaluate("document.querySelector('.agent-list').textContent.includes(t('auditDelay'))")
+        assert page.evaluate("Array.from(document.querySelectorAll('aside, nav button')).every(el=>el.scrollWidth<=el.clientWidth+1)")
     page.set_viewport_size({'width':1350,'height':840})
     el('[data-audit="PC-42"]').click()
     assert el('#host').input_value()=='PC-42' and el('#content tbody tr').count()==10
