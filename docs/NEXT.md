@@ -6,7 +6,9 @@ Start by comparing the latest main SHA, [README](../README.md), [Windows desktop
 
 ## Changes after Beta 1
 
-[Beta 1](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/runs/52957319141) passed the Windows job and the prerelease download verification. The next build adds a five-question case review, an interactive evidence map, ransomware and benign-workload fixtures, and a fleet test. Run the exact commit through the Windows job. Look for three Fleet lines (2,500, 12,500 and 25,000 rows), the map check and the separate ten-process continuity result.
+[Beta 1](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/runs/52957319141) passed the Windows job and the prerelease download verification. Beta 2 adds a five-question case review, an interactive evidence map, ransomware and benign-workload fixtures, and a fleet test. Run the exact commit through the Windows job. Look for three Fleet lines (2,500, 12,500 and 25,000 rows), the map check and the separate ten-process continuity result.
+
+[First Beta 2 desktop verification](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/runs/52960212657) passed all three synthetic fleet sizes, the ten-process 32,000-row burst, all 7,500 continuity records, interactive map, five questions and installation checks. The [separate lab service](SERVICE.md) has its own CI job and does not ship inside either standard package. See the [review handoff](REVIEW.md) for boundaries, reviewer deliverables and signing order.
 
 ## Verification scope
 
@@ -22,9 +24,9 @@ The [pre-beta Windows run](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/a
 
 ## Next acceptance tests
 
-1. Use a disposable Windows VM with a dedicated test account. Verify actual sign-out and sign-in, visible startup after consent, receiver unavailable at login, successful retry, disabling startup, and uninstall. Repeat with a non-ASCII path and different display scaling.
+1. Run the pre-sign-in test in [SERVICE.md](SERVICE.md) with a second isolated receiver and a real Windows reboot. Check decline, service account access, no sign-in, disconnect, restart and explicit removal. Use a disposable Windows VM with a dedicated test account. Verify actual sign-out and sign-in, visible startup after consent, receiver unavailable at login, successful retry, disabling startup, and uninstall. Repeat with a non-ASCII path and different display scaling.
 2. Exercise the packaged programs on ten separately isolated Windows clients with synthetic activity and a private IPv4 receiver. Check distinct invitations, offline use, IP changes, power interruptions and receiver restart. Track duplicates, reported gaps, recovery time and resource use for 24–72 hours. Compare against the known input within the retention budget. Do not remove production timeouts or weaken assertions.
-3. Evaluate false positives against labeled benign scenarios. Keep names, paths and detailed timelines out of management summaries. Retain source logs separately. Never upload invitations, private profiles, personal events or signing keys.
+3. Extend the existing labeled synthetic false-positive tests to include diverse permitted bulk renaming and file sync workflows. Measure errors per scenario, and do not treat the small test set as field accuracy. Keep names, paths and detailed timelines out of management summaries. Retain source logs separately. Never upload invitations, private profiles, personal events or signing keys.
 4. Before a stable release, resolve signing and licensing with the owner. The current builds are unsigned. The repository does not yet specify an open-source license.
 
 Run `python -m unittest` and `node --test tests/model.test.js`. Bundle the offline viewer and run `python tests/interface.py` with Playwright and Chromium. See [build instructions](../README.md#build-and-test) for the .NET Framework 4.8 and WebView2 checks. The offline viewer soak test does not exercise TLS, Windows sign-in or DPAPI. The [Russian LAN guide](LAN-RU.md) explains first use and recovery.

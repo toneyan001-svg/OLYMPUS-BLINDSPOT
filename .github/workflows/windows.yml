@@ -50,8 +50,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  service:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test separate opt-in service on disposable Windows
+        shell: powershell
+        run: .\packaging\service.ps1 -Test
+      - name: Package the separate service for isolated lab evaluation
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlindSpotService-0.3.0-Lab-x64
+          path: |
+            build/service/BlindSpotService.exe
+            build/service/SERVICE.md
+            build/service/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
   public-beta:
-    needs: verify
+    needs: [verify, service]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT' &&
@@ -83,7 +104,7 @@ jobs:
           cat > notes.md <<'NOTES'
           Windows x64 public test build from OLYMPUS.AM. Unsigned. Install the console on one administrator PC. Each authorized workstation needs only BlindSpotAgent.exe and a separate private invitation. Compare the full fingerprint before approving. Sign-in startup is optional and off by default.
 
-          Beta 2 adds a five-question investigation, evidence-linked sign-in map and ransomware indicators. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed.
+          Beta 2 adds a five-question investigation, evidence-linked sign-in map and ransomware indicators. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed. The optional pre-sign-in service is a separate lab prototype and is not included in these release files.
 
           Requires .NET Framework 4.8. The console also requires WebView2. Use only on a trusted LAN. The ten-client test runs on one isolated host. Multi-day and physical network validation remain open.
           NOTES

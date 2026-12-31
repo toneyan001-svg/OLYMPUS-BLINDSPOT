@@ -19,7 +19,7 @@ For workstations only, download **BlindSpotAgent-0.3.0-Windows-x64** from the sa
 
 1. The first scan reads up to 250 recent matching records per query in the past 24 hours. Choose seven days to extend the window. The current session retains earlier records. Closing the app clears the in-memory timeline.
 2. **Blind spots** shows 11 query results across Security, System, Defender and optional Sysmon. Missing, denied, partial and zero-record results differ. The oldest timestamp describes the entire channel. Neither that timestamp nor a successful read proves complete coverage.
-3. **Every 30s** repeats scans while open. **Files & USB** can watch one chosen local folder and its subfolders. USB recognition depends on audit event 6416. There is no background service, automatic network enrollment or blocking.
+3. **Every 30s** repeats scans while open. **Files & USB** can watch one chosen local folder and its subfolders. USB recognition depends on audit event 6416. The standard packages do not install a service, enroll devices automatically or block attacks. The [separate service prototype](docs/SERVICE.md) is for isolated lab evaluation only.
 4. In **Investigation**, inspect the records for a remote login following a failed attempt within ten minutes on the same machine, account and address. Additional signals include a cleared Security log, Defender detections and real-time protection being disabled. Changes to 20 distinct watched paths in 30 seconds prompt a review. Backup or sync jobs can also cause bursts.
 5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
@@ -152,7 +152,7 @@ The goal is one free, open-source application for Windows and Windows Server. No
 
 ## Future multi-PC architecture
 
-A lightweight Windows service reads authorized event sources, including optional Sysmon logs. It keeps a bounded local queue during outages. One administrator PC runs the console and stores events locally. A single PC can perform both roles. The current desktop apps allow one console and one agent per Windows profile to prevent competing writers. No dedicated external server is required.
+The optional service prototype reads authorized event sources, including optional Sysmon logs. It keeps a bounded local queue during outages. One administrator PC runs the console and stores events locally. A single PC can perform both roles. The current desktop apps allow one console and one agent per Windows profile to prevent competing writers. No dedicated external server is required.
 
 The design calls for explicit device enrollment, mutually authenticated encrypted LAN transport, restricted local access and configurable data retention. Exclude credentials and file contents by default. Preserve original timestamps and source identifiers. Show gaps when a source is disabled, unreachable or too old to answer a question.
 
