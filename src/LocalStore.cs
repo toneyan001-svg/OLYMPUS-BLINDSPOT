@@ -9,6 +9,21 @@ namespace Olympus {
     // All names are compile-time constants. Never use a remote label as a path.
     internal sealed class LocalStore {
         readonly string root;
+        internal string CountFile {get{return Path.Combine(root,"review-counts.json");}}
+        internal void PublishCounts(int high,int critical){
+            if(high<0||critical<0||high+critical>35000)throw new InvalidDataException();
+            string file=CountFile,temp=file+"."+Guid.NewGuid().ToString("N");
+            try{
+                var value=String.Format(CultureInfo.InvariantCulture,
+                    "{{\"high\":{0},\"critical\":{1}}}",high,critical);
+                using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    byte[] bytes=Encoding.ASCII.GetBytes(value);
+                    stream.Write(bytes,0,bytes.Length);
+                }
+                if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
+            }finally{if(File.Exists(temp))File.Delete(temp);}
+        }
+        internal string ArchivePath {get{return Path.Combine(root,"event-archive.db");}}
         internal LocalStore(string directory) {root=directory;}
         internal static LocalStore Profile() {
             return new LocalStore(Path.Combine(Environment.GetFolderPath(

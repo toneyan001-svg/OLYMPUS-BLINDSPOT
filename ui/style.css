@@ -114,3 +114,25 @@ dialog:has(.answers){max-width:740px}
  .branches{margin-left:8px;border-left:2px dashed var(--orange)}.branches:before{display:none}
 }
 @media print{.answers p,.answers h3 span{color:#162334!important}.answers article{break-inside:avoid}}
+
+.rank{display:inline-flex;align-items:center;white-space:nowrap;padding:3px 9px;border-radius:6px;letter-spacing:.1px;font-size:12px;font-weight:650;line-height:1.6}
+.rank.low{background:#1c354a;color:#9acdff}.rank.medium{background:#372e20;color:#ffd48c}
+.rank.high{background:#452d21;color:#ffb887}.rank.critical{background:#4c2331;color:#ff9ba7}
+.priority-info{padding:13px 15px;border-radius:9px;background:#162538;margin:15px 0;overflow-wrap:anywhere}
+.priority-info .rank{margin-right:8px}.priority-info p{font-size:13px;margin-top:6px}.priority-info small{display:block}
+.case-actions{margin:12px 0;text-align:right}
+
+.tour-link{color:var(--mint);font-weight:600;font-size:13px;text-decoration:none;margin:0 6px}
+.tour-link:hover{text-decoration:underline}
+@media(max-width:760px){
+  .row, .fill, .entry, #timeline .panel, #content{min-width:0}
+  .filters select{max-width:calc(50% - 4px)}
+  .entry .node{max-width:80px;overflow-wrap:anywhere}
+  .entry{padding:11px 9px}
+  .plot{gap:1px}.ticks span:nth-child(even){display:none}
+  #stats .card{padding:10px}
+  #stats .card strong{font-size:23px}
+  .tour-link{margin:0 3px}
+  #timeline .panel{padding:12px}
+  dialog{padding:15px}
+}

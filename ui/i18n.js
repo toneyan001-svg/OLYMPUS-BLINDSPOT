@@ -144,7 +144,7 @@ Object.assign(messages,{
  history:['История на диске','History on disk','Պատմությունը սկավառակում'],
  remember:['Включить сохранение','Enable history','Միացնել պահպանումը'],
  forget:['Отключить и удалить','Disable and erase','Անջատել և ջնջել'],
- forgetText:['Удалить сохранённую историю с диска? Данные текущего сеанса останутся до закрытия.','Delete history from disk? The current session stays visible until you close the app.','Ջնջե՞լ պահված պատմությունը։ Բաց տվյալները կմնան մինչև փակելը։'],
+ forgetText:['Удалить историю и дополнительный архив SQLite с диска? Данные текущего сеанса останутся до закрытия.','Erase history and the additional SQLite archive from disk? The current session stays visible until you close the app.','Ջնջե՞լ պահված պատմությունն ու SQLite արխիվը։ Բաց տվյալները կմնան մինչև փակելը։'],
  keepText:['До 35 000 последних событий этого ПК и агентов суммарно, до 20 МиБ. Windows защищает сохранённую историю для текущего пользователя. Импорт и пример не сохраняются.','Up to 35,000 recent events across this PC and its agents (20 MiB), protected for the current Windows user. Imports and demo data are excluded.','Մինչև 35 000 վերջին դեպք ընդհանուր՝ մինչև 20 ՄիԲ։ Windows-ը պաշտպանում է տվյալները տվյալ օգտատիրոջ համար։ Ներմուծված և օրինակելի տվյալները չեն պահպանվում։'],
  toTrayWatch:['Свернуть и сообщать о потере связи','Minimize and notify on missed deliveries','Փոքրացնել և ծանուցել կապի կորստի մասին'],
  toTray:['Свернуть в трей','Minimize to tray','Փոքրացնել'],
@@ -257,4 +257,50 @@ Object.assign(messages,{
  prevCase:['Предыдущий вход','Previous sign-in','Նախորդ մուտքը'],
  nextCase:['Следующий вход','Next sign-in','Հաջորդ մուտքը'],
  moreHops:['Ещё связи','More matches','Այլ համընկնումներ'],
+});
+
+Object.assign(messages,{
+ priority:['Приоритет проверки','Review priority','Ստուգման առաջնահերթություն'],
+ critical:['Критический','Critical','Կրիտիկական'],
+ high:['Высокий','High','Բարձր'],
+ medium:['Средний','Medium','Միջին'],
+ low:['Низкий','Low','Ցածր'],
+ priorityFirst:['Сначала важные','Highest priority first','Ըստ առաջնահերթության'],
+ timeFirst:['Сначала новые','Newest first','Սկզբում նորերը'],
+ scoreNote:['Баллы задают порядок проверки по правилам. По ним нельзя определить вероятность взлома.','Rule scores help order reviews. They do not estimate the probability of compromise.','Միավորները որոշում են ստուգման հերթականությունը։ Դրանք չեն գնահատում կոտրման հավանականությունը։'],
+ newSource:['Новый адрес входа в доступной истории','New sign-in address in available history','Նոր մուտքի հասցե հասանելի պատմության մեջ'],
+ newSourceText:['За последние семь дней в видимых удалённых входах этой учётной записи на ПК адрес не встречался. Проверьте смену сети или VPN.','This address was absent from the previous seven days of visible remote sign-ins for this account and PC. Check network or VPN changes.','Վերջին յոթ օրում այս համակարգչի և հաշվի տեսանելի հեռակա մուտքերում հասցեն չի հանդիպել։ Ստուգեք ցանցի կամ VPN-ի փոփոխությունները։'],
+ baseline:['Предыдущие входы','Previous sign-ins','Նախորդ մուտքեր'],
+ utcDays:['дн. UTC','UTC days','օր UTC'],
+ saveCase:['Сохранить разбор в HTML','Save case as HTML','Պահել քննությունը HTML ձևաչափով'],
+ through:['Конец окна проверки','Review window ends','Ստուգման վերջը'],
+ casePrivacy:['Конфиденциально. Отчёт содержит имена, адреса и пути. Проверьте исходные журналы.','Private. Includes names, addresses and paths. Verify the original logs.','Գաղտնի է։ Ներառում է անուններ, հասցեներ ու ուղիներ։ Ստուգեք սկզբնական մատյանները։']
+});
+
+Object.assign(messages,{
+ archive:['Архив событий','Event archive','Դեպքերի արխիվ'],
+ archiveOff:['Выключен','Off','Անջատված է'],
+ archiveHelp:['Сохраняет поступающие события за выбранные дни UTC, включая сегодня. До 500 000 записей или 192 МиБ зашифрованных данных. Содержимое защищено для текущего пользователя Windows. Время и счётчики видны в базе. Подтверждение доставки не гарантирует архивирование.','Keeps incoming events for the selected UTC days including today. Up to 500,000 rows or 192 MiB of encrypted data. Windows protects the contents for this user. Times and counts remain visible in the database. Receipts do not guarantee archival.','Պահում է մուտքային դեպքերը նշված UTC օրերի համար՝ ներառյալ այսօր։ Մինչև 500 000 գրառում կամ 192 ՄիԲ կոդավորված տվյալ։ Windows-ը պաշտպանում է բովանդակությունն այս օգտատիրոջ համար։ Ժամերն ու քանակները տեսանելի են։ Ստացումը չի երաշխավորում արխիվացումը։'],
+ archivePartial:['Архив может быть неполным. Проверьте часы, место на диске и доступ к базе.','The archive may be incomplete. Check clocks, disk space and database access.','Արխիվը կարող է թերի լինել։ Ստուգեք ժամերը, ազատ տեղն ու շտեմարանի հասանելիությունը։'],
+ archiveOnly:['Только события за интервал. Проверки источников не архивируются.','Events in this interval only. Source checks are not archived.','Միայն նշված ժամանակահատվածի դեպքերը։ Աղբյուրների ստուգումները չեն արխիվացվում։'],
+ minutes:['Минуты','Minutes','Րոպեներ'],
+ openWindow:['Открыть интервал','Open interval','Բացել միջակայքը'],
+ setDays:['Применить срок','Apply retention','Պահպանել ժամկետը'],
+ enableArchive:['Включить архив','Enable archive','Միացնել արխիվը'],
+ shortenHistory:['Сокращение срока сразу удалит старые записи архива. Продолжить?','Shortening retention immediately removes older archive rows. Continue?','Ժամկետի կրճատումն անմիջապես կջնջի ավելի հին գրառումները։ Շարունակե՞լ։'],
+ eraseArchive:['Удалить архив SQLite? Быстрая история останется.','Erase the SQLite archive? Recent history will remain.','Ջնջե՞լ SQLite արխիվը։ Վերջին պատմությունը կպահպանվի։'],
+ badRange:['Укажите начало периода в UTC.','Enter a UTC start time.','Նշեք սկիզբը UTC-ով։'],
+ narrowWindow:['Слишком много записей. Сократите интервал.','Too many rows. Choose a shorter interval.','Շատ գրառումներ կան։ Կրճատեք միջակայքը։']
+});
+
+Object.assign(messages,{
+ notifyTitle:['Уведомления о важных сигналах','Priority notifications','Կարևոր ծանուցումներ'],
+ notifyHelp:['В этом сеансе записывать два числа в локальный файл review-counts.json без шифрования. Включены все ПК и вся текущая история. Для отправки в Telegram или по почте отдельно настройте notify.py.','Write high and critical totals for all PCs in the live buffer to the unencrypted local file review-counts.json for this session. Configure notify.py separately for Telegram or email delivery.','Այս աշխատաշրջանում բոլոր համակարգիչների բարձր և կրիտիկական ազդանշանների քանակները գրել տեղային չկոդավորված review-counts.json ֆայլում։ Telegram-ի կամ էլփոստի համար առանձին կարգավորեք notify.py։'],
+ startCounts:['Записывать счётчики','Write counts','Գրել քանակները'],
+ stopCounts:['Остановить и убрать файл','Stop and remove file','Դադարեցնել ու հեռացնել ֆայլը']
+});
+
+Object.assign(messages,{
+ tour:['Разобрать 47 попыток входа','Investigate 47 failed sign-ins','Քննել մուտքի 47 ձախողում'],
+ windowsBuild:['Скачать для Windows','Windows download','Ներբեռնել Windows-ի համար']
 });

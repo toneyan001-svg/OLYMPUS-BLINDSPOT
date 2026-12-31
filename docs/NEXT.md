@@ -4,6 +4,10 @@
 
 Start by comparing the latest main SHA, [README](../README.md), [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) and [public prereleases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases). A successful Windows job tests that commit. Check the release job separately for publication. Actions artifacts expire after 14 days. Never replace a published tag or its assets.
 
+## Beta 3 verification
+
+Check [the new controls](BETA3.md) with the synthetic case. The workflow now checks the archive and parser on Windows Server 2022 and 2025 runners and exercises the viewer and hosted tour separately. Verify the ten-agent archive count and the independent queue tests. The physical LAN, reboot, signing, independent review and license decisions below remain open. Reconcile the scoring thresholds against a labeled set of permitted work before claiming any field precision.
+
 ## Changes after Beta 1
 
 [Beta 1](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/runs/52957319141) passed the Windows job and the prerelease download verification. Beta 2 adds a five-question case review, an interactive evidence map, ransomware and benign-workload fixtures, and a fleet test. Run the exact commit through the Windows job. Look for three Fleet lines (2,500, 12,500 and 25,000 rows), the map check and the separate ten-process continuity result.

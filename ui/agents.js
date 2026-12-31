@@ -38,6 +38,16 @@ function renderTeamStatus(){
   badge.title=missing?t('rebindHelp'):t('agentNote');
   $('offline').innerHTML=icon('lock')+t(missing?'addressMissing':'receiving');
 }
+let countsOn=false,lastCounts='';
+function publishCounts(start=false){
+  if(!native||(!countsOn&&!start))return;
+  const {high,critical}=Model.bands(Model.investigate(sessions.local.rows));
+  const key=high+':'+critical;
+  if(start||key!==lastCounts){
+    lastCounts=key;
+    send('counts:'+(start?'on:':'update:')+key);
+  }
+}
 function agentPanel(){
   const active=!!team.address,missing=addressMissing();
   const machine=active?'<span class="chip '+(missing?'bad':'good')+'">'+esc(team.address)+':47731</span>':
@@ -62,7 +72,9 @@ function agentPanel(){
     (team.blocked?'':btn('retryHistory',t('retryHistory'))):'';
   const receiptWarning=team.timesFailed?'<p class="amber">'+t('receiptWarning')+'</p>':'';
   const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+warning+receiptWarning+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
-  return first+(team.devices.length?devices+invite:invite+devices)+history;
+  return first+(team.devices.length?devices+invite:invite+devices)+history+archivePanel()+
+    '<div class="panel pad stack"><h2>'+t('notifyTitle')+'</h2><p class="muted">'+t('notifyHelp')+'</p>'+
+    btn('notifyToggle',t(countsOn?'stopCounts':'startCounts'))+'</div>';
 }
 function persist(receipt){
   if(receipt && historyProblem && team.keep) {
@@ -75,7 +87,10 @@ function persist(receipt){
   else if(canSave)send('store:'+history);
 }
 function handleTeam(msg){
-  if(msg.type==='team'){
+  if(msg.type==='counts'){
+    countsOn=msg.enabled;
+    if(msg.failed)toast(t('teamFailure'));
+  }else if(msg.type==='team'){
     const justEnabled=msg.keep&&!team.keep;
     team=msg;
     if(!team.keep)historyProblem=false;
@@ -104,6 +119,7 @@ function teamAction(d){
     reset();host=d.peer;go('overview');
   }
   switch(d.action){
+    case 'notifyToggle':if(countsOn)send('counts:off');else publishCounts(true);break;
     case 'listen':send('team:on:'+$('team-ip').value);break;
     case 'stopReceiver':send('team:off');break;
     case 'invite':

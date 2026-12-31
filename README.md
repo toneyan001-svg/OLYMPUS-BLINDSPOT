@@ -1,11 +1,22 @@
-# BLINDSPOT
+# BLINDSPOT · OLYMPUS.AM
 
-**See the unseen. Reconstruct the attack.**  
-A project by **OLYMPUS.AM**
+**47 failed sign-ins. One successful remote login. What happened next?**
 
-**0.3.0 Public Beta 2 • Windows x64 • Russian / English / Armenian**
+BLINDSPOT helps Windows administrators replay events across PCs, check what the logs actually captured and separate session evidence from possible connections. Run it on a local network without a hosted server.
 
-If someone signed in remotely last night, what do your logs actually show? BlindSpot checks which sources are readable. BlackBox lets you replay the records, open the evidence behind each lead and review several machines together without a hosted server.
+[**Open the browser demo**](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en) · [Демо на русском](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Դիտել հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy) · [Windows downloads](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases) · [Checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml)
+
+[![A synthetic remote login on PC-03 with a possible link to SERVER-01](docs/images/investigation.png)](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en)
+
+## Try the case in one minute
+
+1. Open the demo and choose **Investigate 47 failed sign-ins**. All records are synthetic. The public page has no file picker or Windows collector.
+2. Compare the process in the same session with the nearby Defender event. Only one has a matching session ID.
+3. Close the review and select **Compare records** on the dashed link to SERVER-01. Rewind to 03:45 UTC. What evidence remains?
+
+**0.3.0 Public Beta 3** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). Test builds are unsigned. Use an isolated, authorized network.
+
+If the demo leaves you with a question, [share feedback](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/issues/new) using the sample case. Leave real event logs, device details, credentials and invitations out of public issues.
 
 ## Windows desktop
 

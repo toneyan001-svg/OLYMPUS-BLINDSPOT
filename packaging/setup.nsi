@@ -1,14 +1,14 @@
 ﻿Unicode true
 !include "MUI2.nsh"
-Name "BLINDSPOT 0.3.0 Public Beta 2"
+Name "BLINDSPOT 0.3.0 Public Beta 3"
 OutFile "..\build\BlindSpot-0.3.0-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OlympusBlindSpot"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.3.0.2"
+VIProductVersion "0.3.0.3"
 VIAddVersionKey "ProductName" "BLINDSPOT"
-VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 2 x64 Setup"
+VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 3 x64 Setup"
 VIAddVersionKey "FileVersion" "0.3.0"
 VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
 !define MUI_ICON "..\build\olympus.ico"

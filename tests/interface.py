@@ -24,6 +24,15 @@ with sync_playwright() as p:
     page.goto(viewer.as_uri())
     el=page.locator
     assert el('#stats strong').all_inner_texts()[:3]==['2','54','2']
+    assert '85/100' in el('.lead .rank').last.inner_text()
+    el('nav [data-action=alerts]').click()
+    el('[data-action=order]').click()
+    assert '85/100' in el('.lead .rank').first.inner_text()
+    el('.lead').first.click()
+    assert el('dialog .entry').count()==48
+    el('[data-action=close]').click()
+    el('[data-action=order]').click()
+    el('nav [data-action=overview]').click()
     el('.lead').last.click()
     assert el('dialog .entry').count()==48
     el('dialog .entry').last.click()
@@ -57,6 +66,9 @@ with sync_playwright() as p:
           const html=caseNotes(review,false);
           return html.includes(t('singleAttempt'))&&html.includes(t('uncertainLink'))&&!html.includes('budget.xlsx');
         }""")
+        with page.expect_download() as casefile:el('dialog [data-action=saveCase]').click()
+        case=Path(casefile.value.path()).read_text(encoding='utf-8')
+        assert '85/100' in case and 'budget.xlsx' in case and '<button' not in case and '<script' not in case
         el('dialog .trace-step').last.click()
         assert '0xb05' in el('dialog').inner_text() and '4663' in el('dialog').inner_text()
         el('[data-action=close]').click()
@@ -65,14 +77,14 @@ with sync_playwright() as p:
     el('nav [data-action=reports]').click()
     assert el('.case-report .trace-step').count()==1
     with page.expect_download() as cutoff:el('[data-action=report]').click()
-    early=Path(cutoff.value.path()).read_text()
+    early=Path(cutoff.value.path()).read_text(encoding='utf-8')
     assert 'class="answers"' in early and 'SERVER-01 · Доступ' not in early
     assert '0xa01' in early and '0xb05' not in early and 'budget.xlsx' not in early
     el('[data-action=end]').click()
     assert el('.case-report .trace-step').count()==6
     with page.expect_download() as complete:el('[data-action=report]').click()
     assert complete.value.suggested_filename=='BlindSpot-Technical.html'
-    html=Path(complete.value.path()).read_text()
+    html=Path(complete.value.path()).read_text(encoding='utf-8')
     assert 'class="answers"' in html and page.evaluate("t('verifyFiles')") in html
     assert '0xb05' in html and 'budget.xlsx' in html and '53128' in html
     assert 'Content-Security-Policy' in html and '<script' not in html and '<button' not in html
@@ -85,7 +97,7 @@ with sync_playwright() as p:
         el('#lang').select_option(locale)
         with page.expect_download() as summary:el('[data-action=brief]').click()
         assert summary.value.suggested_filename=='BlindSpot-Summary.html'
-        brief=Path(summary.value.path()).read_text()
+        brief=Path(summary.value.path()).read_text(encoding='utf-8')
         assert page.evaluate("t('briefTitle')") in brief and page.evaluate("t('loginAfter')") in brief
         assert '<b>51</b>' in brief and '<b>2</b>' in brief
         assert '<script' not in brief and '<button' not in brief and 'Content-Security-Policy' in brief
@@ -152,14 +164,14 @@ with sync_playwright() as p:
     assert el('img').count()==0
     el('nav [data-action=reports]').click()
     with page.expect_download() as download: el('[data-action=report]').click()
-    html=Path(download.value.path()).read_text()
+    html=Path(download.value.path()).read_text(encoding='utf-8')
     assert '&lt;img' in html and '<img' not in html
     with page.expect_download() as summary:el('[data-action=brief]').click()
-    brief=Path(summary.value.path()).read_text()
+    brief=Path(summary.value.path()).read_text(encoding='utf-8')
     assert 'onerror' not in brief and 'PC-0' not in brief and 'sample' not in brief
     assert page.evaluate("t('noAudit')") in brief and '<b>10</b>' in brief
     with page.expect_download() as download: el('[data-action=save]').click()
-    data=json.loads(Path(download.value.path()).read_text())
+    data=json.loads(Path(download.value.path()).read_text(encoding='utf-8'))
     assert hashlib.sha256(data['payload'].encode()).hexdigest()==data['sha256']
     file=envelope('C')
     file['buffer']=file['buffer'].replace(b'sample',b'changed')
@@ -175,6 +187,31 @@ with sync_playwright() as p:
     page.evaluate("""receive({data:{type:'scan',snapshot:{...Model.demo().hosts[0],
       rows:Model.demo().rows.filter(e=>e.host==='PC-03')}}})""")
     assert el('#stats strong').all_inner_texts()[:3]==['1','51','2']
+    page.evaluate("""receive({data:{...team,type:'team',keep:true}})""")
+    el('nav [data-action=agents]').click()
+    el('[data-action=notifyToggle]').click()
+    assert page.evaluate("request==='counts:on:1:1'")
+    page.evaluate("receive({data:{type:'counts',enabled:true}})")
+    el('[data-action=notifyToggle]').click()
+    assert page.evaluate("request==='counts:off'")
+    page.evaluate("receive({data:{type:'counts',enabled:false}})")
+    el('[data-action=archiveKeep]').click()
+    assert page.evaluate('window.request')=='archive:keep:7'
+    page.evaluate("""receive({data:{type:'archive',days:7,rows:36500,bytes:2000000,
+      first:'2026-01-01T02:00:00.000Z',last:'2026-01-01T03:55:00.000Z'}})""")
+    el('[data-action=archiveRead]').click()
+    assert page.evaluate("request==='archive:read:'+Date.parse('2026-01-01T03:00:00Z')+':60'")
+    page.evaluate("""receive({data:{type:'archiveWindow',rows:Model.demo().rows.slice(47,49),
+      start:Date.parse('2026-01-01T03:00:00Z'),end:Date.parse('2026-01-01T04:00:00Z')}})""")
+    assert page.evaluate("mode==='archive'&&leads.length===0&&display.length===2&&sessions.local.rows.length===51")
+    el('.entry').last.click()
+    el('dialog [data-action=follow]').click()
+    assert el('dialog .trace-step').count()==2 and el('dialog .rank').count()==0
+    el('[data-action=close]').click()
+    el('#switch').click()
+    page.evaluate("""receive({data:{type:'archive',days:0,rows:0}});
+      receive({data:{...team,type:'team',keep:false}})""")
+    assert page.evaluate("mode==='local'&&sessions.archive.rows.length===0")
     el('#live').click()
     el('#switch').click()
     assert page.evaluate("mode==='demo'&&!live")

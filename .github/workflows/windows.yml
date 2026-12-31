@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
         with:
@@ -71,12 +71,76 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  server-core-checks:
+    strategy:
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify parser and protected event archive on Windows Server
+        shell: powershell
+        run: |
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /codepage:65001 /platform:x64 /out:parser.exe /r:System.Xml.Linq.dll src\Events.cs tests\Parser.cs
+          if ($LASTEXITCODE) { throw 'Parser build failed' }
+          .\parser.exe
+          if ($LASTEXITCODE) { throw 'Parser checks failed' }
+          & $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /out:archive.exe /r:System.Web.Extensions.dll /r:System.Security.dll /r:System.Xml.Linq.dll src\Events.cs src\ArchiveDb.cs src\EventArchive.cs tests\Archive.cs
+          if ($LASTEXITCODE) { throw 'Archive build failed' }
+          .\archive.exe
+          if ($LASTEXITCODE) { throw 'Archive checks failed' }
+
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify browser reports, replay, public demo and load
+        run: |
+          python -m venv build/testenv
+          source build/testenv/bin/activate
+          python -m pip install playwright
+          export CHROMIUM="$(command -v google-chrome)"
+          python packaging/bundle.py build/app/Viewer.html
+          python packaging/bundle.py build/public/index.html --demo
+          cp docs/images/investigation.png build/public/
+          python tests/interface.py
+          python tests/tour.py
+          python tests/soak.py --cycles 10
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT'
+        with:
+          path: build/public
+
+  demo:
+    needs: viewer
+    if: github.ref == 'refs/heads/main' && github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish only the tested synthetic demo
+        id: deployment
+        uses: actions/deploy-pages@v5
+
   public-beta:
-    needs: [verify, service]
+    needs: [verify, service, viewer, server-core-checks, demo]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT' &&
-      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 2')
+      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 3')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -100,22 +164,27 @@ jobs:
           cp agent/BlindSpotAgent.exe .
           (cd desktop && zip -q ../BlindSpot-0.3.0-Windows-x64.zip -@ < <(cut -c67- SHA256SUMS.txt | tr -d '\r'; echo SHA256SUMS.txt))
           (cd agent && zip -q ../BlindSpotAgent-0.3.0-Windows-x64.zip BlindSpotAgent.exe AGENT.txt SHA256SUMS.txt)
-          sha256sum BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe *.zip > SHA256SUMS.txt
+          cp desktop/app/Viewer.html BlindSpot-Viewer.html
+          sha256sum BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip > SHA256SUMS.txt
           cat > notes.md <<'NOTES'
           Windows x64 public test build from OLYMPUS.AM. Unsigned. Install the console on one administrator PC. Each authorized workstation needs only BlindSpotAgent.exe and a separate private invitation. Compare the full fingerprint before approving. Sign-in startup is optional and off by default.
 
-          Beta 2 adds a five-question investigation, evidence-linked sign-in map and ransomware indicators. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed. The optional pre-sign-in service is a separate lab prototype and is not included in these release files.
+          [Investigate 47 failed sign-ins in the browser](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/) · [Русский](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy)
+
+          **New in Beta 3** — review priority with visible reasons, unfamiliar sign-in addresses, manual sign-in review and a single-case HTML report. Optional encrypted SQLite pages hold up to 500,000 rows or 192 MiB of payload for 1, 7 or 30 UTC days. Timestamps and counts remain visible. Optional count notifications use a separate Python helper from the repository.
+
+          The archive and parser have synthetic checks on Windows Server runners. Full Windows Server support remains unverified. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed. The optional pre-sign-in service is a separate lab prototype and is not included in these release files.
 
           Requires .NET Framework 4.8. The console also requires WebView2. Use only on a trusted LAN. The ten-client test runs on one isolated host. Multi-day and physical network validation remain open.
           NOTES
           echo >> notes.md
           echo "[Инструкция на русском](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/LAN-RU.md) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
-          gh release create v0.3.0-beta.2 --prerelease --target "$GITHUB_SHA" \
-            --title "BLINDSPOT 0.3.0 Public Beta 2 · OLYMPUS.AM" --notes-file notes.md \
-            BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe *.zip SHA256SUMS.txt
+          gh release create v0.3.0-beta.3 --prerelease --target "$GITHUB_SHA" \
+            --title "BLINDSPOT 0.3.0 Public Beta 3 · OLYMPUS.AM" --notes-file notes.md \
+            BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip SHA256SUMS.txt
           mkdir downloaded
-          gh release download v0.3.0-beta.2 --dir downloaded
+          gh release download v0.3.0-beta.3 --dir downloaded
           (cd downloaded && sha256sum --strict --check ../SHA256SUMS.txt)
           cmp SHA256SUMS.txt downloaded/SHA256SUMS.txt
-          test "$(gh release view v0.3.0-beta.2 --json isPrerelease --jq .isPrerelease)" = "true"
+          test "$(gh release view v0.3.0-beta.3 --json isPrerelease --jq .isPrerelease)" = "true"
           echo "Verified prerelease downloads from $GITHUB_SHA"

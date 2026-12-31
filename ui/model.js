@@ -183,11 +183,52 @@ const Model = (() => {
     for(const v of values){if(sample.size>=20)break;sample.add(v);}
     return [...sample].sort((a,b)=>a.time-b.time).map(v=>v.r);
   }
+  // Review priority, not a probability. Use only observations already
+  // visible at the replay cutoff. Never raise priority for a possible hop.
+  function priority(rule,failures=0,unfamiliar=false){
+    const base={burst:25,newSource:40,protection:60,cleared:70,threat:75,suffix:85,ransom:95};
+    const points=rule==='sequence'?
+      failures>=20?85:failures>=10?70:failures>=5?55:failures>=2?35:15
+      :base[rule]||0;
+    const bonus=rule==='sequence'&&unfamiliar?10:0;
+    const score=points+bonus;
+    return {points,bonus,score,band:score>=85?'critical':score>=60?'high':score>=30?'medium':'low'};
+  }
+  // Compare with this account's preceding seven days on this host.
+  // A partial local sample cannot establish that the address is globally new.
+  function observeLogin(profiles,r,account,source,time){
+    if(!profiles.has(r.host))profiles.set(r.host,new Map());
+    const users=profiles.get(r.host);
+    if(!users.has(account))users.set(account,{queue:[],head:0,sources:new Map(),days:new Map()});
+    const p=users.get(account);
+    function bump(map,key,delta){
+      const n=(map.get(key)||0)+delta;
+      if(n)map.set(key,n);else map.delete(key);
+    }
+    while(p.head<p.queue.length&&time-p.queue[p.head].time>7*86400000){
+      const old=p.queue[p.head++];
+      bump(p.sources,old.source,-1);bump(p.days,old.day,-1);
+    }
+    const count=p.queue.length-p.head;
+    const unusual=count>=3&&p.days.size>=2&&!p.sources.has(source);
+    const history=unusual?{count,days:p.days.size,examples:p.queue.slice(-3).map(x=>x.r)}:null;
+    const day=r.time.slice(0,10);
+    p.queue.push({r,time,day,source});
+    bump(p.sources,source,1);bump(p.days,day,1);
+    return history;
+  }
+  function bands(leads){
+    const counts={critical:0,high:0,medium:0,low:0};
+    for(const lead of leads)counts[lead.priority.band]++;
+    return counts;
+  }
   // Rules operate on structured, ordered fields only. Never infer identity from a label.
   function investigate(rows) {
     const alerts=[], failed=new Map(), files=new Map(), last=new Map(), sequences=new Map();
-    function alert(rule,r,evidence) {
-      alerts.push({rule,r,evidence});
+    const profiles=new Map();
+    function alert(rule,r,evidence,history=null) {
+      const failures=rule==='sequence'?evidence.length-1:0;
+      alerts.push({rule,r,evidence,history,priority:priority(rule,failures,!!history)});
     }
     for (const r of rows) {
       const t=Date.parse(r.time);
@@ -198,7 +239,7 @@ const Model = (() => {
       if((r.kind==='protection'&&defender&&r.code===5001)||
          (r.kind==='cleared'&&r.channel==='Security'&&r.code===1102))alert(r.kind,r,[r]);
       if(boundary(r)){
-        sequences.delete(r.host);failed.delete(r.host);files.delete(r.host);last.delete(r.host);
+        profiles.delete(r.host);sequences.delete(r.host);failed.delete(r.host);files.delete(r.host);last.delete(r.host);
         continue;
       }
       if (r.channel==='Security'&&((r.kind==='failed'&&r.code===4625)||(r.kind==='remote'&&r.code===4624))) {
@@ -210,9 +251,11 @@ const Model = (() => {
         if (r.kind==='failed') {
           attempts.push(r);
           hostAttempts.set(key,attempts);
-        } else if(attempts.length) {
+        } else {
+          const history=observeLogin(profiles,r,account,source,t);
           const evidence=attempts.filter(f=>t>Date.parse(f.time)&&t-Date.parse(f.time)<=600000);
-          if(evidence.length) alert('sequence',r,[...evidence,r]);
+          if(evidence.length)alert('sequence',r,[...evidence,r],history);
+          else if(history)alert('newSource',r,[r],history);
           hostAttempts.delete(key);
         }
       }
@@ -243,7 +286,7 @@ const Model = (() => {
   // A local logon identifier is meaningful only on its own machine.
   // A connection and a login on another host are always a hypothesis.
   function follow(rows,lead,cutoff=null){
-    if(!lead||lead.rule!=='sequence'||!rows.includes(lead.r))return null;
+    if(!lead||!['sequence','newSource','manual'].includes(lead.rule)||!rows.includes(lead.r))return null;
     const anchor=lead.r,from=Date.parse(anchor.time);
     const end=Math.min(from+30*60000,cutoff??Infinity);
     if(end<from||anchor.kind!=='remote'||anchor.code!==4624||anchor.channel!=='Security')return null;
@@ -325,7 +368,7 @@ const Model = (() => {
         steps.push({r,basis:'sameSession'});
     }
     steps.sort((a,b)=>a.r.time.localeCompare(b.r.time));
-    return {anchor,steps,hops,candidates:hops.length,uncertainLink,failed:lead.evidence.length-1,first:lead.evidence[0],
+    return {anchor,lead,steps,hops,candidates:hops.length,uncertainLink,failed:lead.evidence.length-1,first:lead.evidence[0],
       interrupted:stops.has(anchor.host),ambiguous:ambiguous.size>0,end:new Date(end).toISOString()};
   }
   function findings(review){
@@ -342,7 +385,7 @@ const Model = (() => {
   function brief(hosts,rows,leads){
     const result={machines:hosts.length,events:rows.length,leads:leads.length,
       flagged:new Set(leads.map(l=>l.r.host)).size,unavailable:0,limited:0,empty:0,
-      missingChecks:0,affectedByGaps:hosts.filter(hasLoss).length,rules:[]};
+      missingChecks:0,affectedByGaps:hosts.filter(hasLoss).length,bands:bands(leads),rules:[]};
     for(const h of hosts){
       if(!h.checks.length)result.missingChecks++;
       for(const c of h.checks){
@@ -351,7 +394,7 @@ const Model = (() => {
         else if(!c.count)result.empty++;
       }
     }
-    for(const rule of ['ransom','suffix','threat','protection','cleared','sequence','burst']){
+    for(const rule of ['ransom','suffix','threat','protection','cleared','sequence','newSource','burst']){
       const matching=leads.filter(l=>l.rule===rule);
       if(matching.length)result.rules.push({rule,count:matching.length,hosts:new Set(matching.map(l=>l.r.host)).size});
     }
@@ -399,6 +442,6 @@ const Model = (() => {
     })}));
     return {rows,hosts,gap:false};
   }
-  return {limit,byteLimit,normalize,snapshot,parse,merge,combineHost,markEvictions,hasLoss,investigate,follow,findings,brief,links,demo};
+  return {limit,byteLimit,normalize,snapshot,parse,merge,combineHost,markEvictions,hasLoss,priority,bands,investigate,follow,findings,brief,links,demo};
 })();
 if(typeof module!=='undefined')module.exports=Model;

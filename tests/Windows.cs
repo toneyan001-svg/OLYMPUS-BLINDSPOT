@@ -180,6 +180,10 @@ namespace Olympus {
             testPort=hub.ActivePort;
             var clock=Stopwatch.StartNew();
             TeamRequest("team:hide");
+            ArchiveRequest("archive:keep:7");
+            await archiveTail;
+            await Task.Delay(100);
+            if(!archiving)return false;
             try {
                 if(Visible||!tray.Visible)return false;
                 await Task.Run(()=>RunClients(cards,testPort,"burst"));
@@ -191,6 +195,12 @@ namespace Olympus {
                 if(complete!="true")return false;
                 var history=new LocalStore(root).Read("history");
                 if(!Encoding.UTF8.GetString(history).Contains("Թեստ-"+new String('界',290)+"-пример.exe"))return false;
+                await archiveTail;
+                var savedArchive=archive.Update(DateTime.UtcNow);
+                if(savedArchive.days!=7||savedArchive.rows!=2510)return false;
+                Console.WriteLine("Protected SQLite archive verified for 2510 agent rows.");
+                if(!CountRequest("counts:on:1:2")||!File.Exists(privateStore.CountFile)||
+                   !CountRequest("counts:off")||File.Exists(privateStore.CountFile))return false;
                 var retired=hub.ReceiptBinding(cards[0].label);
                 TeamRequest("team:remove:"+cards[0].label);
                 var next=hub.Invite(cards[0].label,"192.168.0.10");
@@ -201,7 +211,7 @@ namespace Olympus {
                 if(await view.CoreWebView2.ExecuteScriptAsync(
                     "team.devices.some(d=>d.label==='SYNTH-01'&&!d.previous&&!d.last&&!d.audit&&agentStatus(d)==='waiting')")!="true")return false;
                 TeamRequest("team:forget");
-                if(privateStore.Read("receiver-times")!=null||privateStore.Read("history")!=null)return false;
+                if(privateStore.Read("receiver-times")!=null||privateStore.Read("history")!=null||File.Exists(privateStore.ArchivePath))return false;
                 Console.WriteLine("Revocation, recycled label isolation and opt-out cleanup verified.");
                 Console.WriteLine("Tray burst verified: ten processes, 2510 rows, elapsed ms {0}, checkpoint bytes {1}.",
                     clock.ElapsedMilliseconds,history.Length);

@@ -1,12 +1,19 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const native=window.chrome?.webview;
+const publicDemo=document.documentElement.hasAttribute('data-tour');
+const native=publicDemo?null:window.chrome?.webview;
 const send=msg=>native?.postMessage(msg);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lang='ru',page='overview',mode=native?'local':'demo',scan=false,live=false,folder='',limit=60;
 let host='',kind='',query='',cursor=null,playId=null,toastId,display=[],leads=[],pool=[],detailRows=[];
+if(publicDemo){
+  const selected=new URLSearchParams(location.search).get('lang')||navigator.language.slice(0,2);
+  lang=['ru','hy'].includes(selected)?selected:'en';
+  $('lang').value=lang;
+  $('open').remove();$('input').remove();
+}
 const empty=()=>({hosts:[],rows:[],gap:false});
-const sessions={demo:Model.demo(),local:empty(),data:empty()};
+const sessions={demo:Model.demo(),local:empty(),data:empty(),archive:empty()};
 const session=()=>sessions[mode];
 const t=k=>messages[k]?.[['ru','en','hy'].indexOf(lang)]||k;
 const label=k=>({start:'System',protection:'Defender',usb:'USB',file:'Sysmon · 11'}[k]||t(k));
@@ -39,7 +46,11 @@ function layout(){
   $('fresh').textContent=mode==='local'&&scan?t('wait'):session().hosts.length?stamp(session().hosts.map(h=>h.at).sort().pop())+' UTC':'';
   $('switch').textContent=t(mode==='local'?'demo':native?'local':mode==='data'?'demo':'back');
   $('switch').hidden=!native && mode==='demo';
-  $('open').innerHTML=icon('open')+t('open');
+  if(!publicDemo)$('open').innerHTML=icon('open')+t('open');
+  else{
+    $('tour').textContent=t('tour');
+    $('download').textContent=t('windowsBuild');
+  }
   $('live').textContent=t(live?'pause':'live');$('live').className=live?'mint':'';
   $('scan').innerHTML=icon('scan')+t(scan?'wait':'scan'); $('scan').disabled=scan;
   for(const id of ['scan','live','period']) $(id).hidden=mode!=='local';
@@ -68,7 +79,7 @@ function render(){
   if(page==='files') display=display.filter(r=>['access','file','usb','changed','renamed','deleted','created'].includes(r.kind));
   display.reverse();
   layout();
-  $('banner').textContent=[mode==='local'&&historyProblem?t('historyFailure'):'',mode==='demo'?t('sim'):mode==='data'?t('imported'):'',s.gap?t('gap'):'',
+  $('banner').textContent=[mode==='local'&&archiveProblem?t('archivePartial'):'',mode==='archive'?archiveRange+' · '+t('archiveOnly'):'',mode==='local'&&historyProblem?t('historyFailure'):'',mode==='demo'?t('sim'):mode==='data'?t('imported'):'',s.gap?t('gap'):'',
     checks.some(c=>c.status!=='ok'||c.skipped)&&!['coverage','agents'].includes(page)?t('partial'):''].filter(Boolean).join('  ');
   $('stats').innerHTML=[
     ['pcs','map','blue',machines.length],['events','timeline','mint',past.length],
@@ -127,14 +138,37 @@ function eventPanel(n){
   const small=page==='overview'||page==='reports';
   return '<div class="panel">'+head(t('recent')+' · '+display.length,small?btn('timeline',t('show')+' →','flat'):'UTC')+(display.length?display.slice(0,n).map((r,i)=>entry(r,i)).join(''):emptyView())+(!small?more(display.length,n):'')+'</div>';
 }
-const reason=rule=>t(({sequence:'seqText',burst:'burstText',suffix:'suffixText',ransom:'ransomText',cleared:'clrText',protection:'proText',threat:'threatText'})[rule]);
+const reason=rule=>t(({sequence:'seqText',newSource:'newSourceText',burst:'burstText',suffix:'suffixText',ransom:'ransomText',cleared:'clrText',protection:'proText',threat:'threatText'})[rule]);
+let priorityFirst=false;
+function priorityBadge(a){
+  if(!a?.priority)return '';
+  const {band,score}=a.priority;
+  return '<span class="rank '+band+'">'+t(band)+' · '+score+'/100</span>';
+}
+function explain(a){
+  if(!a?.priority)return '';
+  const p=a.priority, h=a.history;
+  const why=a.rule==='sequence'?t('failed')+' × '+(a.evidence.length-1):t(a.rule);
+  return '<div class="priority-info">'+priorityBadge(a)+' <b>'+why+' · '+p.points+'</b>'+
+    (h?'<p>'+t('newSource')+(p.bonus?' +'+p.bonus:'')+' · '+t('baseline')+' '+h.count+' / '+h.days+' '+t('utcDays')+'</p>'+
+      '<small>'+h.examples.map(r=>stamp(r.time)+' UTC · '+esc(r.source)+' #'+esc(r.record)).join(' / ')+'</small>':'')+
+    '<p class="muted">'+t('scoreNote')+'</p></div>';
+}
+function riskSummary(){
+  if(!leads.length)return '';
+  const counts=Model.bands(leads);
+  return '<h2>'+t('priority')+'</h2>'+metrics(Object.entries(counts))+'<p>'+t('scoreNote')+'</p>';
+}
 function leadLabel(a){
   return a.rule==='sequence'?t('failed')+' × '+(a.evidence.length-1)+' → '+t('remote'):t(a.rule);
 }
 function leadPanel(n){
   const small=page==='overview'||page==='reports';
-  return '<div class="panel">'+head(t('leads')+' · '+leads.length,small?btn('alerts',t('show')+' →','flat'):'')+
-  (leads.length?leads.slice(0,n).map(({rule,r},i)=>'<button class="lead '+(['suffix','ransom'].includes(rule)?'urgent':'')+'" data-lead="'+i+'"><h3 class="amber">'+leadLabel(leads[i])+'</h3><small>'+esc(r.host)+' · '+stamp(r.time)+' UTC</small><p>'+reason(rule)+'</p></button>').join(''):emptyView('quiet'))+
+  const sort=priorityFirst&&page==='alerts';
+  const order=leads.map((_,i)=>i);
+  if(sort)order.sort((a,b)=>leads[b].priority.score-leads[a].priority.score);
+  return '<div class="panel">'+head(t('leads')+' · '+leads.length,small?btn('alerts',t('show')+' →','flat'):btn('order',t(sort?'timeFirst':'priorityFirst'),'flat'))+
+  (leads.length?order.slice(0,n).map(i=>({i,...leads[i]})).map(({i,rule,r,priority})=>'<button class="lead '+(priority.band==='critical'?'urgent':'')+'" data-lead="'+i+'"><div class="row spread"><h3 class="amber">'+leadLabel(leads[i])+'</h3>'+priorityBadge(leads[i])+'</div><small>'+esc(r.host)+' · '+stamp(r.time)+' UTC</small><p>'+reason(rule)+'</p></button>').join(''):emptyView('quiet'))+
   (!small?more(leads.length,n):'')+'<p class="pad muted">'+t('unknown')+'</p></div>';
 }
 function coverageLoss(h){
@@ -196,8 +230,14 @@ function modal(title,content){
   if(!$('detail').open)$('detail').showModal();
 }
 function showRow(r){
+  selectedReview=null;
+  if(r.channel==='Security'&&r.kind==='remote'&&r.code===4624){
+    const lead=leads.find(a=>a.r===r)||{rule:'manual',r,evidence:[r]};
+    selectedReview=Model.follow(pool,lead,cursor);
+  }
   const props={UTC:r.time,pc:r.host,user:r.account,logon:r.logon,source:r.source,sourcePort:r.sourcePort,dest:r.dest,channel:r.channel,ID:r.code,record:r.record,detail:r.detail};
-  modal(t(r.kind),'<dl>'+Object.entries(props).filter(([,v])=>v).map(([k,v])=>'<dt>'+t(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>');
+  modal(t(r.kind),'<dl>'+Object.entries(props).filter(([,v])=>v).map(([k,v])=>'<dt>'+t(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(selectedReview?btn('follow',t('follow'),'primary'):''));
+
 }
 let selectedReview=null;
 function eventContext(r){
@@ -228,7 +268,7 @@ function answers(review,story){
   if(review.candidates)checks.push(t('hopNote'));
   const parts=[
     ['howIn',[story,t('entryUnknown'),review.failed===1?t('singleAttempt'):'']],
-    ['whenIn',[t('firstFailed')+' · '+stamp(first.time)+' UTC #'+first.record,
+    ['whenIn',[review.failed?t('firstFailed')+' · '+stamp(first.time)+' UTC #'+first.record:'',
       t('remote')+' · '+stamp(anchor.time)+' UTC #'+anchor.record]],
     ['whichPc',[t('remote')+' · '+anchor.host,peers.length?t('possibleHop')+' · '+shortList(peers):t('noHop'),
       review.uncertainLink?t('uncertainLink'):'']],
@@ -243,7 +283,7 @@ function caseNotes(review,interactive){
   const {anchor,steps,first}=review;
   const fields={pc:anchor.host,ip:anchor.source,user:anchor.account,count:review.failed};
   if(lang==='ru')fields.attempts=({one:'неудачную попытку',few:'неудачные попытки',many:'неудачных попыток'})[new Intl.PluralRules('ru').select(review.failed)];
-  const story=t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
+  const story=review.failed===0?[t('remote'),anchor.host,anchor.account,anchor.source].join(' · '):t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
   const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
     review.ambiguous?t('reusedLogon'):''].filter(Boolean);
   const shown=steps.slice(0,60);
@@ -254,7 +294,7 @@ function caseNotes(review,interactive){
         '<small class="'+color+'">'+t(basis)+'</small><b>'+stamp(r.time)+' UTC · '+esc(r.host)+' · '+t(r.kind)+'</b>'+
         '<span>'+esc(eventContext(r))+'</span><small>'+esc(r.channel+' · '+r.code+' #'+r.record)+'</small></'+tag+'>';
   }).join('');
-  return '<div class="story stack">'+answers(review,story)+
+  return '<div class="story stack">'+explain(review.lead)+answers(review,story)+
     (hints.length?'<ul>'+hints.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
     '<h3>'+t('basis')+'</h3><p class="muted">'+t('facts')+'</p><div class="trace-items">'+records+'</div>'+
     (shown.length<steps.length?'<p>'+t('traceMore')+'</p>':'')+'</div>';
@@ -267,7 +307,7 @@ function latestCase(){
 function showReview(){
   if(!selectedReview)return;
   detailRows=selectedReview.steps.map(step=>step.r);
-  modal(t('incidents'),caseNotes(selectedReview,true));
+  modal(t('incidents'),'<div class="case-actions">'+btn('saveCase',t('saveCase'))+'</div>'+caseNotes(selectedReview,true));
   $('detail').scrollTop=0;
 }
 function showLead(lead){
@@ -275,7 +315,7 @@ function showLead(lead){
   detailRows=lead.evidence;
   selectedReview=Model.follow(pool,lead,cursor);
   const action=selectedReview?'<div class="review-action">'+btn('follow',t('follow'),'primary')+'</div>':'';
-  modal(leadLabel(lead),'<p class="pad">'+reason(lead.rule)+'</p>'+action+'<h3>'+t('basis')+'</h3>'+detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="muted pad">'+t('unknown')+'</p>');
+  modal(leadLabel(lead),explain(lead)+'<p class="pad">'+reason(lead.rule)+'</p>'+action+'<h3>'+t('basis')+'</h3>'+detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="muted pad">'+t('unknown')+'</p>');
 }
 function halt(){ clearInterval(playId);playId=null; }
 function reset(){
@@ -289,11 +329,11 @@ function go(k){
   page=k;render();window.scrollTo(0,0);
 }
 function switchMode(k){
-  if(k!=='local'){live=false;if(folder) send('stop');}
+  if(k!=='local'&&k!=='archive'){live=false;if(folder)send('stop');}
   mode=k;reset();go('overview');
 }
 function run(){
-  if(!native||scan||mode!=='local')return;
+  if(!native||scan||!['local','archive'].includes(mode))return;
   scan=true;render();send('scan'+$('period').value);
 }
 function play(){
@@ -378,6 +418,7 @@ function reportShell(title,scope,body){
     .notice{border-left:3px solid #ab6117;padding:10px 14px;background:#fff6e7;margin:16px 0}
     .trace-step b,.trace-step span{display:block}.trace-step{border-left:3px solid #397a78;margin:8px 0;background:#f2f7f8}
     .answers article{padding:10px 0}.answers h3 span{color:#087967;margin-right:6px}.answers p{margin:4px 0 0}
+    .rank{font-weight:700;color:#843a08}.priority-info{padding:12px;background:#f4f7fb;border-left:3px solid #087967}
     .story ul{padding-left:22px}.story li+li{margin-top:6px}
     footer{border-top:1px solid #b6c7cf;margin-top:34px;padding:16px 0;color:#526876;font-size:13px}
     @media print{body{margin:0;padding:0}table{font-size:9px}th,td{padding:5px}.metrics div{padding:8px}}
@@ -430,12 +471,12 @@ function briefReport(){
     ['emptyChecks',data.empty],['noAudit',data.missingChecks],['affectedByGaps',data.affectedByGaps]]);
   const actions=data.rules.map(({rule,count,hosts})=>'<article><h3>'+t(rule==='sequence'?'loginAfter':rule)+'</h3>'+
     '<small>'+t('leads')+' · '+count+' &nbsp; '+t('pcs')+' · '+hosts+'</small><p>'+reason(rule)+'</p></article>').join('');
-  const flags=[mode==='demo'?t('sim'):mode==='data'?t('imported'):'',session().gap?t('gap'):'',
+  const flags=[mode==='archive'?t('archiveOnly'):'',mode==='demo'?t('sim'):mode==='data'?t('imported'):'',session().gap?t('gap'):'',
     mode==='local'&&historyProblem?t('historyFailure'):''].filter(Boolean);
   const out=reportShell(t('briefTitle'),scope,'<p>'+t('briefPolicy')+'</p>'+
     (flags.length?'<div class="notice">'+flags.join(' ')+'</div>':'')+
     metrics([['pcs',data.machines],['events',data.events],['leads',data.leads],['flagged',data.flagged]])+
-    deliverySection(false)+'<h2>'+t('nextCheck')+'</h2>'+(actions||'<p>'+(data.events?t('quiet'):t('insufficient'))+'</p>')+
+    riskSummary()+deliverySection(false)+'<h2>'+t('nextCheck')+'</h2>'+(actions||'<p>'+(data.events?t('quiet'):t('insufficient'))+'</p>')+
     '<h2>'+t('coverage')+'</h2><p>'+t('auditScope')+'</p>'+coverage+
     (data.unavailable+data.limited+data.missingChecks>0?'<p>'+t('auditAdvice')+'</p>':''));
   output('brief',out);
@@ -446,8 +487,8 @@ function report(){
     cursor===null?t('allRecorded'):new Date(cursor).toISOString()].filter(Boolean).map(esc).join(' · ');
   const body=($('banner').textContent?'<div class="notice">'+esc($('banner').textContent)+'</div>':'')+
     metrics([['pcs',selected.length],['inTable',display.length],['leads',leads.length]])+
-    deliverySection(true)+latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
-    (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
+    riskSummary()+deliverySection(true)+latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
+    (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+priorityBadge(a)+' · '+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
     '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+selected.map(coverage).join('')+
     '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','logon','source','sourcePort','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
     display.map(r=>'<tr>'+[stamp(r.time),r.host,t(r.kind),r.account,r.logon,r.source,r.sourcePort,r.dest,r.detail,r.channel+' '+r.code+' #'+r.record].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
@@ -472,12 +513,22 @@ document.addEventListener('click',e=>{
     if(d.action==='mapReview'){halt();selectedReview=mapCase;return showReview();}
     if(d.action==='moreHops'){halt();hopLimit+=12;return render();}
   }
-  if(d.audit||d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray','trayWatch'].includes(d.action))return teamAction(d);
+  if(d.action?.startsWith('archive'))return archiveAction(d.action);
+  if(d.audit||d.peer||d.remove||['notifyToggle','listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray','trayWatch'].includes(d.action))return teamAction(d);
   if('row' in d)return showRow(display[d.row]);
   if('lead' in d)return showLead(leads[d.lead]);
   if('edge' in d)return showRow(edges[d.edge].r);
   if('evidence' in d)return showRow(detailRows[d.evidence]);
   switch(d.action){
+    case 'order':priorityFirst=!priorityFirst;render();break;
+    case 'saveCase':
+      if(selectedReview){
+        const scope=[t(mode),t('technicalTitle'),t('through')+' '+selectedReview.end].map(esc).join(' · ');
+        const flags=$('banner').textContent;
+        output('html',reportShell(t('incidents'),scope,(flags?'<p class="notice">'+esc(flags)+'</p>':'')+
+          '<p>'+t('casePrivacy')+'</p>'+caseNotes(selectedReview,false)));
+      }
+      break;
     case 'follow':showReview();break;
     case 'play':play();break;
     case 'end':halt();cursor=null;render();break;
@@ -493,8 +544,15 @@ document.addEventListener('click',e=>{
   }
 });
 $('switch').onclick=()=>switchMode(mode==='local'||!native?'demo':'local');
-$('open').onclick=()=>$('input').click();
-$('input').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';importFiles(files);};
+if(publicDemo){
+  $('tour').onclick=()=>{
+    reset();go('map');
+    if(mapCase){selectedReview=mapCase;showReview();}
+  };
+}else{
+  $('open').onclick=()=>$('input').click();
+  $('input').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';importFiles(files);};
+}
 $('scan').onclick=run;
 $('live').onclick=()=>{live=!live;if(live)run();render();};
 $('period').onchange=run;
@@ -506,7 +564,7 @@ $('clear').onclick=()=>{reset();render();};
 native?.addEventListener('message',({data:m})=>{
   const s=sessions.local;
   try{
-    if(handleTeam(m))return;
+    if(handleArchive(m)||handleTeam(m))return;
     if(m.type==='hash'){pendingHashes.get(m.id)?.(m.value);pendingHashes.delete(m.id);return;}
     if(m.type==='scan'||m.type==='remote'){
       const remote=m.type==='remote';
@@ -535,6 +593,7 @@ native?.addEventListener('message',({data:m})=>{
         s.gap=s.gap||gap;
       }
       addRows(s,incoming);
+      publishCounts();
       persist(remote?validated.map(v=>v.receipt).join(','):null);
     }else if(m.type==='files'){
       const records=m.rows.map(Model.normalize);
@@ -549,7 +608,7 @@ native?.addEventListener('message',({data:m})=>{
         if(m.gap)local.watchGap=true;
       }
       addRows(s,records);
-      s.gap=s.gap||!!m.gap;persist();
+      s.gap=s.gap||!!m.gap;publishCounts();persist();
     }else if(m.type==='folder'){folder=m.path;}
     else if(m.type==='saved'){toast(t('saved'));return;}
     else if(m.type==='error'){scan=false;toast(t('failedScan'));}
@@ -560,6 +619,6 @@ native?.addEventListener('message',({data:m})=>{
   }
   if(mode==='local')render();
 });
-setInterval(()=>{if(live&&mode==='local')run();},30000);
+setInterval(()=>{if(live&&['local','archive'].includes(mode))run();},30000);
 render();
 if(native){send('team:init');run();}

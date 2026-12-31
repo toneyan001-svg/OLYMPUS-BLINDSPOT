@@ -14,7 +14,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("BLINDSPOT")]
 [assembly: AssemblyCompany("OLYMPUS.AM")]
-[assembly: AssemblyVersion("0.3.0.2")]
+[assembly: AssemblyVersion("0.3.0.3")]
 
 namespace Olympus {
     sealed partial class Desktop:Form {
@@ -28,7 +28,7 @@ namespace Olympus {
         long sequence;
         const string Ui="https://olympus.invalid/index.html";
         internal Action<string> Diagnostic=delegate {};
-        const string Title="BLINDSPOT 0.3.0 Beta 2   •   OLYMPUS.AM";
+        const string Title="BLINDSPOT 0.3.0 Beta 3   •   OLYMPUS.AM";
         [STAThread]
         static void Main() {
             Application.EnableVisualStyles();
@@ -108,13 +108,14 @@ namespace Olympus {
         async void Receive(string message) {
             if(IsDisposed||Disposing||message==null) return;
             try {
-                if(TeamRequest(message)) return;
+                if(CountRequest(message)||ArchiveRequest(message)||TeamRequest(message)) return;
                 if(message=="scan1"||message=="scan7") {
                     if(scanning) return;
                     scanning=true;
                     try {
                         var snapshot=await Task.Run(()=>Collector.Scan(message=="scan7"?7:1));
                         Send(new {type="scan",snapshot});
+                        ArchiveRows(snapshot.rows);
                         Diagnostic("Snapshot sent");
                     } finally { scanning=false; }
                     return;
@@ -196,6 +197,7 @@ namespace Olympus {
                 rows=pending.ToArray(); pending.Clear(); gap=dropped; dropped=false;
             }
             Send(new {type="files",host=Environment.MachineName,rows,gap});
+            ArchiveRows(rows);
         }
     }
 }

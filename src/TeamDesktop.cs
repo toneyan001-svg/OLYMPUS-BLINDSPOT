@@ -48,6 +48,29 @@ namespace Olympus {
         bool closing;
 
         readonly DeliveryWatch watch=new DeliveryWatch();
+        bool sharingCounts;
+        bool CountRequest(string request){
+            if(!request.StartsWith("counts:",StringComparison.Ordinal))return false;
+            try{
+                if(request=="counts:off"&&sharingCounts){
+                    sharingCounts=false;
+                    File.Delete(privateStore.CountFile);
+                }else{
+                    var fields=request.Split(':');
+                    int high,critical;
+                    if(fields.Length!=4||!Int32.TryParse(fields[2],out high)||!Int32.TryParse(fields[3],out critical)||
+                       high<0||high>35000||critical<0||critical>35000||
+                       !(fields[1]=="on"||(fields[1]=="update"&&sharingCounts)))throw new InvalidDataException();
+                    privateStore.PublishCounts(high,critical);
+                    sharingCounts=true;
+                }
+                Send(new{type="counts",enabled=sharingCounts});
+            }catch(Exception){
+                sharingCounts=false;
+                Send(new{type="counts",enabled=false,failed=true});
+            }
+            return true;
+        }
         bool notifyInTray;
         int trayLanguage;
         void UpdateTray() {
@@ -75,6 +98,7 @@ namespace Olympus {
             notifyInTray=false;
         }
         void SetupTeam() {
+            SetupArchive();
             confirmed=new ReceiptHistory(privateStore);
             receipts=new Receipts(
                 payload=>privateStore.Write("history",Encoding.UTF8.GetBytes(payload)),
@@ -98,6 +122,9 @@ namespace Olympus {
         }
         void CloseTeam() {
             closing=true;
+            try{if(sharingCounts)File.Delete(privateStore.CountFile);}catch(IOException){}catch(UnauthorizedAccessException){}
+            pruneTimer.Dispose();
+            archiveTail.GetAwaiter().GetResult();
             Disconnect();
             tray.Dispose();
             CommitHistory();
@@ -196,6 +223,7 @@ namespace Olympus {
                         stats.TryGetValue(label,out previous);
                         summary.Confirm(previous);
                         stats[label]=summary;
+                        ArchiveRows(snapshot.rows);
                     });
                     if(receipt==null)return;
                     try {QueueBatch(snapshot,receipt);}
@@ -249,6 +277,8 @@ namespace Olympus {
                         if(bytes!=null) {
                             receipts.Configure(true);
                             confirmed.Load();
+                            archiving=File.Exists(privateStore.ArchivePath);
+                            if(archiving)QueueArchive(()=>archive.Update(DateTime.UtcNow));
                             Send(new{type="restore",payload=Encoding.UTF8.GetString(bytes)});
                         }
                     } catch {receipts.Configure(true);receipts.Block();Send(new{type="historyFailure"});}
@@ -259,6 +289,7 @@ namespace Olympus {
                     if(!receipts.Blocked&&FlushHistory())Send(new{type="historyResumed"});
                     else Send(new{type="historyFailure"});
                 } else if(request=="team:forget") {
+                    EraseArchive();
                     confirmed.Forget();
                     privateStore.Delete("history");
                     receipts.Configure(false);commitTimer.Stop();

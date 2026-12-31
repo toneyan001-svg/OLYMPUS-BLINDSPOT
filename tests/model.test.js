@@ -338,3 +338,39 @@ test('10, 50 and 100 synthetic workstations keep event identity and do not inven
     assert.equal(restored.hosts.length,size);
   }
 });
+
+test('priorities distinguish typos from sustained failures without any later records',()=>{
+  const r=sample.rows[47];
+  for(const [count,score] of [[1,15],[2,35],[5,55],[10,70],[20,85],[47,85]]){
+    const [lead]=m.investigate([...sample.rows.slice(0,count),r]);
+    assert.equal(lead.priority.score,score);
+  }
+  const signals=m.investigate(sample.rows);
+  assert.deepEqual(m.bands(signals),{low:0,medium:0,high:1,critical:1});
+  assert.equal(m.priority('ransom').score,95);
+  assert.equal(m.priority('burst').score,25);
+});
+test('new address is relative to earlier visible sessions on this PC and account',()=>{
+  const login=sample.rows[47];
+  const prior=['2025-12-29','2025-12-30','2025-12-31'].map((day,i)=>({...login,record:String(i),
+    source:'192.0.2.20',time:day+'T04:00:00.000Z'}));
+  const [lead]=m.investigate([...prior,login]);
+  assert.equal(lead.rule,'newSource');assert.equal(lead.history.count,3);
+  assert.equal(lead.priority.score,40);
+  const [combined]=m.investigate([...prior,...sample.rows.slice(0,48)]);
+  assert.equal(combined.rule,'sequence');assert.equal(combined.priority.score,95);
+  assert.equal(m.investigate([...prior,{...login,source:'::ffff:192.0.2.20'}]).length,0);
+  for(const diff of [{host:'PC-09'},{account:'LAB2'}, {time:'2026-01-12T00:00:00.000Z'}])
+    assert.equal(m.investigate([...prior,{...login,...diff}]).length,0);
+  assert.equal(m.investigate([...prior.slice(1),login]).length,0);
+  assert.equal(m.investigate([...prior.map(r=>({...r,time:prior[0].time})),login]).length,0);
+  const restarted={...login,channel:'System',kind:'start',code:6005,time:'2026-01-01T00:00:00.000Z'};
+  assert.equal(m.investigate([...prior,restarted,login]).length,0);
+});
+test('manual review uses a successful sign-in without inventing attempts or crossing cutoff',()=>{
+  const rows=sample.rows.slice(47),r=rows[0];
+  const review=m.follow(rows,{r,rule:'manual',evidence:[r]},Date.parse(rows[1].time));
+  assert.equal(review.failed,0);
+  assert.deepEqual(review.steps.map(s=>s.basis),['loginFact','sameSession']);
+  assert.equal(m.investigate([r]).length,0);
+});
