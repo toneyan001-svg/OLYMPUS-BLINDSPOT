@@ -37,6 +37,18 @@ with sync_playwright() as p:
         assert el('dialog .trace-step .amber').count()==2
         assert 'PC-03' in el('dialog').inner_text() and 'SERVER-01' in el('dialog').inner_text()
         assert page.evaluate("document.querySelector('dialog').textContent.includes(t('hopNote'))")
+        # A second local sign-in must suppress subsequent attribution on disk
+        # as well as in the review dialog, in each translation.
+        assert page.evaluate("""()=>{
+          const data=Model.demo();
+          const again={...data.rows[51],kind:'login',record:'92001',time:'2026-01-01T03:54:00.000Z'};
+          const rows=Model.merge(data.rows,[again]).rows;
+          const review=Model.follow(rows,Model.investigate(rows).find(a=>a.rule==='sequence'));
+          return [false,true].every(dialog=>{
+            const notes=caseNotes(review,dialog);
+            return notes.includes(t('reusedLogon'))&&!notes.includes('budget.xlsx')&&notes.includes('viewer.exe');
+          });
+        }""")
         el('dialog .trace-step').last.click()
         assert '0xb05' in el('dialog').inner_text() and '4663' in el('dialog').inner_text()
         el('[data-action=close]').click()

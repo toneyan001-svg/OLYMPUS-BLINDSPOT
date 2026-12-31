@@ -178,7 +178,8 @@ function caseNotes(review,interactive){
   if(lang==='ru')fields.attempts=({one:'неудачную попытку',few:'неудачные попытки',many:'неудачных попыток'})[new Intl.PluralRules('ru').select(review.failed)];
   const story=t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
   const note=review.candidates?t('hopNote'):t('noHop');
-  const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',t('askOwner'),note,t('unknown')].filter(Boolean);
+  const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
+    review.ambiguous?t('reusedLogon'):'',t('askOwner'),note,t('unknown')].filter(Boolean);
   const shown=steps.slice(0,60);
   const records=shown.map(({r,basis},i)=>{
     const tag=interactive?'button':'article';

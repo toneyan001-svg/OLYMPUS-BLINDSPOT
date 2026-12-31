@@ -174,6 +174,7 @@ Object.assign(messages,{
    'No unique cross-device match in this view. Check Sysmon and the other computers’ network sign-ins.',
    'Ընտրված տվյալներում այլ սարքի հետ միանշանակ համընկնում չկա։ Ստուգեք Sysmon-ը և մյուս սարքերի ցանցային մուտքերը։'],
  noLogon:['ID входа отсутствует. Связать запуск процессов с этим сеансом нельзя.','The logon ID is missing. Process creation cannot be linked to this session.','Մուտքի ID-ն բացակայում է։ Գործընթացների մեկնարկը չի կարող կապվել այս աշխատաշրջանին։'],
+ reusedLogon:['Другой вход получил тот же локальный ID. Более поздние действия не отнесены к этому сеансу.','Another sign-in used the same local ID. Later actions are excluded from this session.','Մեկ այլ մուտք ունի նույն տեղային ID-ն։ Հետագա գործողությունները չեն վերագրվել այս սեսիային։'],
  stoppedTrace:['Цепочка на первом ПК ограничена запуском или остановкой службы журналов.','The first computer’s sequence stops at an event log service boundary.','Առաջին սարքի հաջորդականությունն ավարտվում է մատյանի ծառայության մեկնարկով կամ դադարով։'],
  nextCheck:['Что проверить','What to verify','Ինչ ստուգել'],
  askOwner:['Уточните у владельца, ожидался ли этот вход. Сохраните исходные журналы до их перезаписи.','Confirm with the account owner whether the sign-in was expected. Preserve the original logs before they roll over.','Ճշտեք հաշվի տիրոջ հետ՝ արդյոք մուտքը սպասելի էր։ Պահպանեք սկզբնական մատյանները մինչև վերագրանցումը։'],

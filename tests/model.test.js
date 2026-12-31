@@ -181,3 +181,47 @@ test('gap causes combine across scans and imported snapshots without downgrading
   const legacy=m.parse({...session,gap:true});
   assert(legacy.gap&&legacy.hosts.every(h=>!m.hasLoss(h)));
 });
+
+test('sign-in leads require trustworthy field structure and a usable literal source',()=>{
+  const [failed,login]=[sample.rows[0],sample.rows[47]];
+  const count=(first,last)=>m.investigate([{...failed,...first},{...login,...last}]).length;
+  for(const diff of [{source:'0.0.0.0'},{source:'127.0.0.1'},{source:'::'},{source:'::1'},
+    {source:'::ffff:0.0.0.0'},{source:'::ffff:127.0.0.1'},{source:'255.255.255.255'},
+    {source:'ff02::1'},{source:'::ffff:7f00:1'},{source:'lab.example'},{source:'999.1.2.3'},{source:'bad:address'},{source:'-'},{source:' '},
+    {account:'-'},{account:'  '},{channel:'Other'},{code:0}])assert.equal(count(diff,diff),0);
+  assert.equal(count({code:4624},{}),0);
+  assert.equal(count({},{code:4625}),0);
+  assert.equal(count({source:'::ffff:192.0.2.10'},{}),1);
+  assert.equal(count({source:'2001:0db8::2'},{source:'2001:db8:0:0:0:0:0:2'}),1);
+  assert.equal(count({source:'2001:db8::2'},{source:'2001:db8::3'}),0);
+  assert.equal(count({},{time:'2026-01-01T03:51:00.000Z'}),1);
+});
+test('a local event log service boundary separates failed attempts and file bursts',()=>{
+  const [a,b]=[sample.rows[0],sample.rows[47]];
+  for(const [code,kind] of [[6005,'start'],[6006,'stop']]){
+    const boundary={...a,channel:'System',code,kind,time:'2026-01-01T03:42:00.000Z'};
+    assert.equal(m.investigate([a,boundary,b]).length,0);
+    assert.equal(m.investigate([a,{...boundary,host:'OTHER'},b]).length,1);
+    const after={...a,time:'2026-01-01T03:43:00.000Z'};
+    assert.deepEqual(m.investigate([a,boundary,after,b])[0].evidence,[after,b]);
+    const changes=Array.from({length:20},(_,n)=>({...a,channel:'FileSystemWatcher',kind:'created',
+      time:'2026-01-01T03:42:'+String(n).padStart(2,'0')+'.000Z',detail:'doc-'+n}));
+    changes.splice(10,0,{...boundary,time:'2026-01-01T03:42:09.500Z'});
+    assert.equal(m.investigate(changes).length,0);
+  }
+});
+test('a second login with the same local ID limits session evidence from that moment',()=>{
+  for(const [index,target] of [[47,'process'],[51,'access']]){
+    const again={...sample.rows[index],kind:'login',record:'10101',account:'LAB/other',
+      time:index===47?'2026-01-01T03:46:00.000Z':'2026-01-01T03:53:00.000Z'};
+    const rows=m.merge(sample.rows,[again]).rows;
+    const result=trace(rows);
+    assert(result.ambiguous);
+    assert(!result.steps.some(s=>s.r.kind===target));
+    assert(!trace(rows,Date.parse(again.time)-1).ambiguous);
+    const later=trace(m.merge(sample.rows,[{...again,time:'2026-01-01T04:03:00.000Z'}]).rows);
+    assert(later.steps.some(s=>s.r.kind===target));
+    const other=trace(m.merge(sample.rows,[{...again,host:'OTHER'}]).rows);
+    assert(!other.ambiguous&&other.steps.some(s=>s.r.kind===target));
+  }
+});

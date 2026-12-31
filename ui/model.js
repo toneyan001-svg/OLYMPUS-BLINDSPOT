@@ -117,6 +117,30 @@ const Model = (() => {
     return {rows:rows.reverse(),gap:excluded>0,evicted,
       budget:excluded===0?null:rows.length===limit?'rowLimitAt':'byteLimitAt'};
   }
+  // Only compare literal IPv4 addresses. No DNS, no active network queries.
+  function ip(value){
+    const parts=value.replace(/^::ffff:/i,'').split('.');
+    if(parts.length!==4||!parts.every(p=>/^(0|[1-9]\d{0,2})$/.test(p)&&Number(p)<256))return '';
+    if(parts[0]==='0'||parts[0]==='127'||Number(parts[0])>=224)return '';
+    return parts.join('.');
+  }
+  function sourceKey(value){
+    if(!value.includes(':'))return ip(value);
+    // Parse a literal locally. Never resolve names, permit URL suffixes or
+    // compare unspecified, loopback or multicast addresses as remote sources.
+    if(!/^[a-f0-9:.]+$/i.test(value))return '';
+    try{
+      const address=new URL('http://['+value+']/').hostname.slice(1,-1);
+      if(address==='::'||address==='::1'||/^ff[0-9a-f]{2}:/.test(address))return '';
+      if(address.startsWith('::ffff:')){
+        const pair=address.slice(7).split(':');
+        if(pair.length!==2)return '';
+        return ip(pair.flatMap(word=>[parseInt(word,16)>>8,parseInt(word,16)&255]).join('.'));
+      }
+      return address;
+    }catch{return '';}
+  }
+  const boundary=r=>r.channel==='System'&&((r.kind==='start'&&r.code===6005)||(r.kind==='stop'&&r.code===6006));
   // Rules operate on structured, ordered fields only. Never infer identity from a label.
   function investigate(rows) {
     const alerts=[], failed=new Map(), files=new Map(), last=new Map();
@@ -126,16 +150,23 @@ const Model = (() => {
     for (const r of rows) {
       const t=Date.parse(r.time);
       if (['protection','cleared','threat'].includes(r.kind)) alert(r.kind,r,[r]);
-      if ((r.kind==='failed'||r.kind==='remote') && r.account && r.source && !['-','::','0.0.0.0'].includes(r.source)) {
-        const key=JSON.stringify([r.host,r.source,r.account.toLowerCase()]);
-        const attempts=failed.get(key)||[];
+      if(boundary(r)){
+        failed.delete(r.host);files.delete(r.host);last.delete(r.host);
+        continue;
+      }
+      if (r.channel==='Security'&&((r.kind==='failed'&&r.code===4625)||(r.kind==='remote'&&r.code===4624))) {
+        const source=sourceKey(r.source),account=r.account.trim().toLowerCase();
+        if(!source||!account||account==='-')continue;
+        if(!failed.has(r.host))failed.set(r.host,new Map());
+        const hostAttempts=failed.get(r.host),key=JSON.stringify([source,account]);
+        const attempts=hostAttempts.get(key)||[];
         if (r.kind==='failed') {
           attempts.push(r);
-          failed.set(key,attempts);
+          hostAttempts.set(key,attempts);
         } else if(attempts.length) {
           const evidence=attempts.filter(f=>t>Date.parse(f.time)&&t-Date.parse(f.time)<=600000);
           if(evidence.length) alert('sequence',r,[...evidence,r]);
-          failed.delete(key);
+          hostAttempts.delete(key);
         }
       }
       if (['changed','renamed','created'].includes(r.kind) && r.channel==='FileSystemWatcher' && r.detail) {
@@ -169,17 +200,10 @@ const Model = (() => {
     const stops=new Map(),sessions=new Map();
     let candidates=0;
     const remember=(map,key,value)=>map.set(key,map.has(key)?null:value);
-    // Only compare literal IPv4 addresses. No DNS, no active network queries.
-    function ip(value){
-      const parts=value.replace(/^::ffff:/i,'').split('.');
-      if(parts.length!==4||!parts.every(p=>/^(0|[1-9]\d{0,2})$/.test(p)&&Number(p)<256))return '';
-      if(parts[0]==='0'||parts[0]==='127'||Number(parts[0])>=224)return '';
-      return parts.join('.');
-    }
     function sessionKey(r){return JSON.stringify([r.host,r.logon]);}
     if(anchor.logon)sessions.set(sessionKey(anchor),anchor);
     for(const r of during){
-      if(r.channel==='System'&&['start','stop'].includes(r.kind)&&!stops.has(r.host))
+      if(boundary(r)&&!stops.has(r.host))
         stops.set(r.host,r.time);
       if(!sameUser(r)||!r.sourcePort||!ip(r.source))continue;
       const key=ip(r.source)+':'+r.sourcePort;
@@ -198,6 +222,14 @@ const Model = (() => {
       steps.push({r:link,basis:'outboundFact'},{r:login,basis:'possibleHop'});
       if(login.logon)remember(sessions,sessionKey(login),login);
     }
+    // A second successful sign-in can reuse the same local ID. Keep earlier
+    // evidence but stop assigning later activity, even for the same account.
+    const ambiguous=new Map();
+    for(const r of rows){
+      if(!r.logon||r.code!==4624||r.channel!=='Security'||!active(r)||Date.parse(r.time)>end)continue;
+      const key=sessionKey(r),login=sessions.get(key);
+      if(login&&login!==r&&r.time>=login.time&&!ambiguous.has(key))ambiguous.set(key,r.time);
+    }
     for(const r of during){
       if(!active(r))continue;
       if(r.host===anchor.host&&((r.channel===defender&&['protection','restored','threat'].includes(r.kind))||
@@ -206,12 +238,13 @@ const Model = (() => {
       }
       if(!r.logon||!sameUser(r)||r.channel!=='Security'||
           !((r.kind==='process'&&r.code===4688)||(r.kind==='access'&&r.code===4663)))continue;
-      const login=sessions.get(sessionKey(r));
-      if(login&&login.time<r.time)steps.push({r,basis:'sameSession'});
+      const key=sessionKey(r),login=sessions.get(key);
+      if(login&&login.time<r.time&&(!ambiguous.has(key)||r.time<ambiguous.get(key)))
+        steps.push({r,basis:'sameSession'});
     }
     steps.sort((a,b)=>a.r.time.localeCompare(b.r.time));
     return {anchor,steps,candidates,failed:lead.evidence.length-1,first:lead.evidence[0],
-      interrupted:stops.has(anchor.host),end:new Date(end).toISOString()};
+      interrupted:stops.has(anchor.host),ambiguous:ambiguous.size>0,end:new Date(end).toISOString()};
   }
   // This is a new, deliberately narrow output, never a redaction pass over
   // the technical report. No field text from a row or host leaves this method.

@@ -35,6 +35,8 @@ Open **Investigation**, select a remote sign-in after failed attempts and choose
 - **Timing only.** The review shows nearby Defender events and Security log clearing separately. Its window ends after 30 minutes at most. A log service stop or start cuts off subsequent events on that PC.
 - **Possible connection.** An initiated TCP connection from [Sysmon 3](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) may correspond to a network sign-in on a different PC within five seconds. The account, IPv4 source address and nonzero source port must match uniquely in the review window. The receiver does not infer host ownership of the destination IP. Check the address assignment, clocks and original logs. NAT, missing fields, IPv6-only networks, shared accounts or partial visibility can obscure or mislead this comparison.
 
+The lead requires a Security 4625 followed within ten minutes by a Security 4624 remote sign-in on the same PC, with the same account and a usable literal source address. Equivalent IPv6 spellings and IPv4-mapped addresses compare locally. A log service stop or start separates sign-in attempts and bursts of file activity on that PC. A second sign-in with the same local ID ends attribution of subsequent process and access events to the earlier session. These are leads for review, not proof of compromise.
+
 Older snapshots open without the optional logon ID, source port and outbound TCP flag. Missing identifiers cannot support a session or network match. The audit logon ID is a local identifier, never a credential for the agent.
 
 ## Connect agents to a main PC
