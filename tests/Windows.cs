@@ -215,7 +215,8 @@ namespace Olympus {
 
 class WindowsTest {
     [STAThread]
-    static int Main(){
+    static int Main(string[] args){
+        if(args.Length==1&&args[0]=="--continuity")return ContinuityTest.Run();
         var snap=Collector.Scan(1);
         if(snap.checks.Count!=11) return 1;
         // Check wire compatibility with the disposable runner's collector.

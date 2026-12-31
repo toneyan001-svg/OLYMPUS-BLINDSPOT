@@ -10,6 +10,37 @@ using Olympus;
 // Invitations arrive over redirected stdin. Never use CLI arguments, log
 // credentials, query a local Windows log or contact the invitation's LAN IP.
 internal static class ProcessAgent {
+    // Only the CI executable reads a test clock tick over an inherited pipe.
+    // Every round uses the ordinary outbox, real TLS and a fixed loopback IP.
+    static int Continuity(StreamReader input,LocalStore store,Invitation card) {
+        var epoch=new DateTime(2025,1,1,0,0,0,DateTimeKind.Utc);
+        Console.WriteLine("ready");Console.Out.Flush();
+        for(int cycle=0;cycle<6;cycle++) {
+            var line=input.ReadLine();
+            if(line==null)return 51;
+            int port=Int32.Parse(line,CultureInfo.InvariantCulture);
+            bool disconnected=card.label=="LIVE-10"&&cycle>=1&&cycle<=4;
+            var audit=new Snapshot {host="SYNTHETIC",at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)};
+            foreach(var q in Collector.Queries)
+                audit.checks.Add(new Check{channel=q.Channel,group=q.Group,count=q.Group=="failed"?250:0});
+            for(int n=cycle*100;n<cycle*100+250;n++)
+                audit.rows.Add(new Row {host=audit.host,kind="failed",code=4625,channel="Security",
+                    record=n.ToString(CultureInfo.InvariantCulture),time=epoch.AddSeconds(n).ToString("o",CultureInfo.InvariantCulture)});
+            var result=new Outbox(store,card).Transfer(audit,CancellationToken.None,
+                (a,s,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,s,c));
+            var disk=new Outbox(store,card);
+            var saved=disk.Pending();
+            if(disconnected) {
+                if(result.delivered||result.problem!=DeliveryStage.Connect||saved==null||
+                    saved.rows.Count!=150+100*cycle||saved.gap||disk.Last()=="")return 52;
+            } else {
+                int expected=card.label=="LIVE-10"&&cycle==5?650:250;
+                if(!result.delivered||saved!=null||result.count!=expected||result.gap||result.at!=disk.Last())return 53;
+            }
+            Console.WriteLine(disconnected?"queued":"received");Console.Out.Flush();
+        }
+        return 0;
+    }
     static int Main() {
         string root=Path.Combine(Path.GetTempPath(),"BlindSpotProcess-"+Guid.NewGuid().ToString("N"));
         int phase=1;
@@ -23,7 +54,7 @@ internal static class ProcessAgent {
             var card=Lan.Decode<Invitation>(Convert.FromBase64String(input.ReadLine()));
             var mode=input.ReadLine();
             bool burst=mode=="burst",full=mode=="full";
-            if(!burst&&!full&&mode!="single")return 10;
+            if(!burst&&!full&&mode!="single"&&mode!="continuity")return 10;
             int expected=full?Outbox.Capacity:burst?251:1;
             phase=3;
             var store=new LocalStore(root);
@@ -33,6 +64,7 @@ internal static class ProcessAgent {
                 phase=5;
                 if(!Outbox.Enroll(store,card,()=>true))return 12;
                 phase=6;
+                if(mode=="continuity")return Continuity(input,store,card);
                 var audit=new Snapshot{host="SYNTHETIC",at=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)};
                 foreach(var q in Collector.Queries)
                     audit.checks.Add(new Check{channel=q.Channel,group=q.Group,

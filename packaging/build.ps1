@@ -46,13 +46,17 @@ if ($Test) {
     Check-Result
     & .\build\parser.exe
     Check-Result
-    & $csc /codepage:65001 /langversion:5 /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common src\Outbox.cs tests\Outbox.cs tests\Receipts.cs tests\Windows.cs tests\Team.cs
+    & $csc /codepage:65001 /langversion:5 /target:exe /main:WindowsTest /out:build\app\Smoke.exe @common src\Outbox.cs tests\Outbox.cs tests\Receipts.cs tests\Windows.cs tests\Team.cs tests\Continuity.cs
     Check-Result
     & $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:exe /main:ProcessAgent /out:build\app\ProcessAgent.exe @agentSources tests\ProcessAgent.cs
     Check-Result
     try {
         & .\build\app\Smoke.exe
         Check-Result
+        if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+            & .\build\app\Smoke.exe --continuity
+            Check-Result
+        }
     } finally { Remove-Item build\app\Smoke.exe,build\app\ProcessAgent.exe }
 }
 if ($Setup) {
