@@ -1,8 +1,12 @@
 # BLINDSPOT development checkpoint
 
-31 December 2026 · OLYMPUS.AM · Windows x64 · 0.3.0 Public Beta 1
+31 December 2026 · OLYMPUS.AM · Windows x64 · [Acceptance plan](PLAN-RU.md)
 
 Start by comparing the latest main SHA, [README](../README.md), [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) and [public prereleases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases). A successful Windows job tests that commit. Check the release job separately for publication. Actions artifacts expire after 14 days. Never replace a published tag or its assets.
+
+## Changes after Beta 1
+
+[Beta 1](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/runs/52957319141) passed the Windows job and the prerelease download verification. The next build adds a five-question case review, an interactive evidence map, ransomware and benign-workload fixtures, and a fleet test. Run the exact commit through the Windows job. Look for three Fleet lines (2,500, 12,500 and 25,000 rows), the map check and the separate ten-process continuity result.
 
 ## Verification scope
 

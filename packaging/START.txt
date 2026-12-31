@@ -1,4 +1,4 @@
-BLINDSPOT 0.3.0 Public Beta 1 • OLYMPUS.AM
+BLINDSPOT 0.3.0 Public Beta 2 • OLYMPUS.AM
 
 Windows 10/11 x64 • .NET Framework 4.8 • Microsoft Edge WebView2 Runtime
 https://developer.microsoft.com/microsoft-edge/webview2/

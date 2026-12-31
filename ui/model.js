@@ -141,17 +141,64 @@ const Model = (() => {
     }catch{return '';}
   }
   const boundary=r=>r.channel==='System'&&((r.kind==='start'&&r.code===6005)||(r.kind==='stop'&&r.code===6006));
+  // A filename is weak evidence. Require several document types and folders
+  // with the same added suffix. Never read a document or trust one note name.
+  const documentTypes=new Set('doc docx xls xlsx ppt pptx pdf odt ods rtf csv txt jpg jpeg png'.split(' '));
+  const commonSuffix=new Set(('bak backup bkp old new save saved tmp temp orig copy partial part crdownload '+
+    'sync synced cache lock swp download zip gz bz2 xz rar 7z tar zst gpg pgp aes enc').split(' '));
+  function renamedDocument(r){
+    const watcher=r.channel==='FileSystemWatcher'&&r.kind==='renamed'&&r.code===0;
+    const sysmon=r.channel==='Microsoft-Windows-Sysmon/Operational'&&r.kind==='file'&&r.code===11;
+    if(!(watcher||sysmon)||!r.detail||r.detail.length>=383)return;
+    const path=r.detail.toLowerCase().replaceAll('/','\\');
+    const split=path.lastIndexOf('\\');
+    if(split<1)return;
+    const match=path.slice(split+1).match(/^(.+)\.([a-z0-9]+)\.([a-z][a-z0-9_-]{2,23})$/);
+    if(!match||!documentTypes.has(match[2])||commonSuffix.has(match[3])||documentTypes.has(match[3]))return;
+    return {r,path,folder:path.slice(0,split),type:match[2],suffix:match[3]};
+  }
+  function filenameSignal(state,item,time){
+    const {q,paths,folders,types}=state;
+    const count=(map,k,n)=>{
+      const total=(map.get(k)||0)+n;
+      if(total)map.set(k,total);else map.delete(k);
+    };
+    while(state.head<q.length&&time-q[state.head].time>30000){
+      const old=q[state.head++];
+      if(paths.get(old.path)!==old)continue;
+      paths.delete(old.path);
+      count(folders,old.folder,-1);count(types,old.type,-1);
+    }
+    item.time=time;
+    q.push(item);
+    if(!paths.has(item.path)){
+      count(folders,item.folder,1);count(types,item.type,1);
+    }
+    paths.set(item.path,item);
+    if(paths.size<20||folders.size<2||types.size<2||time-state.last<=30000)return;
+    state.last=time;
+    // Preserve examples of both kinds of diversity even in a very large burst.
+    const values=Array.from(paths.values());
+    const sample=new Set([item,values.find(v=>v.folder!==item.folder),values.find(v=>v.type!==item.type)]);
+    for(const v of values){if(sample.size>=20)break;sample.add(v);}
+    return [...sample].sort((a,b)=>a.time-b.time).map(v=>v.r);
+  }
   // Rules operate on structured, ordered fields only. Never infer identity from a label.
   function investigate(rows) {
-    const alerts=[], failed=new Map(), files=new Map(), last=new Map();
+    const alerts=[], failed=new Map(), files=new Map(), last=new Map(), sequences=new Map();
     function alert(rule,r,evidence) {
       alerts.push({rule,r,evidence});
     }
     for (const r of rows) {
       const t=Date.parse(r.time);
-      if (['protection','cleared','threat'].includes(r.kind)) alert(r.kind,r,[r]);
+      const defender=r.channel==='Microsoft-Windows-Windows Defender/Operational';
+      if(r.kind==='threat'&&defender&&r.code===1116){
+        alert(/^Ransom(?:ware)?:[a-z0-9._-]+\/\S+/i.test(r.detail)?'ransom':'threat',r,[r]);
+      }
+      if((r.kind==='protection'&&defender&&r.code===5001)||
+         (r.kind==='cleared'&&r.channel==='Security'&&r.code===1102))alert(r.kind,r,[r]);
       if(boundary(r)){
-        failed.delete(r.host);files.delete(r.host);last.delete(r.host);
+        sequences.delete(r.host);failed.delete(r.host);files.delete(r.host);last.delete(r.host);
         continue;
       }
       if (r.channel==='Security'&&((r.kind==='failed'&&r.code===4625)||(r.kind==='remote'&&r.code===4624))) {
@@ -168,6 +215,14 @@ const Model = (() => {
           if(evidence.length) alert('sequence',r,[...evidence,r]);
           hostAttempts.delete(key);
         }
+      }
+      const item=renamedDocument(r);
+      if(item){
+        if(!sequences.has(r.host))sequences.set(r.host,new Map());
+        const buckets=sequences.get(r.host),key=r.channel+'|'+item.suffix;
+        if(!buckets.has(key))buckets.set(key,{q:[],head:0,last:-Infinity,paths:new Map(),folders:new Map(),types:new Map()});
+        const evidence=filenameSignal(buckets.get(key),item,t);
+        if(evidence)alert('suffix',r,evidence);
       }
       if (['changed','renamed','created'].includes(r.kind) && r.channel==='FileSystemWatcher' && r.detail) {
         if(!files.has(r.host)) files.set(r.host,{q:[],paths:new Map(),head:0});
@@ -198,7 +253,8 @@ const Model = (() => {
     const during=rows.filter(r=>Date.parse(r.time)>from&&Date.parse(r.time)<=end);
     const steps=[{r:anchor,basis:'loginFact'}],outgoing=new Map(),incoming=new Map();
     const stops=new Map(),sessions=new Map();
-    let candidates=0,uncertainLink=false;
+    const hops=[];
+    let uncertainLink=false;
     const remember=(map,key,value)=>{
       if(!map.has(key))map.set(key,[]);
       map.get(key).push({r:value,ms:Date.parse(value.time)});
@@ -240,7 +296,7 @@ const Model = (() => {
         if(!login||login.host===anchor.host||!active(login))continue;
         const at=Date.parse(login.time);
         if(unique(links,at-5000,at)!==link)continue;
-        candidates++;
+        hops.push({link,login});
         steps.push({r:link,basis:'outboundFact'},{r:login,basis:'possibleHop'});
         if(login.logon){
           const id=sessionKey(login),previous=sessions.get(id);
@@ -269,8 +325,17 @@ const Model = (() => {
         steps.push({r,basis:'sameSession'});
     }
     steps.sort((a,b)=>a.r.time.localeCompare(b.r.time));
-    return {anchor,steps,candidates,uncertainLink,failed:lead.evidence.length-1,first:lead.evidence[0],
+    return {anchor,steps,hops,candidates:hops.length,uncertainLink,failed:lead.evidence.length-1,first:lead.evidence[0],
       interrupted:stops.has(anchor.host),ambiguous:ambiguous.size>0,end:new Date(end).toISOString()};
+  }
+  function findings(review){
+    const {anchor,steps,hops}=review;
+    const peers=[...new Set(hops.map(h=>h.login.host))];
+    const actions=steps.filter(s=>s.basis==='sameSession');
+    const local=actions.filter(s=>s.r.host===anchor.host);
+    const other=actions.filter(s=>s.r.host!==anchor.host);
+    const nearby=steps.filter(s=>s.basis==='timeOnly');
+    return {peers,local,other,nearby};
   }
   // This is a new, deliberately narrow output, never a redaction pass over
   // the technical report. No field text from a row or host leaves this method.
@@ -286,7 +351,7 @@ const Model = (() => {
         else if(!c.count)result.empty++;
       }
     }
-    for(const rule of ['threat','protection','cleared','sequence','burst']){
+    for(const rule of ['ransom','suffix','threat','protection','cleared','sequence','burst']){
       const matching=leads.filter(l=>l.rule===rule);
       if(matching.length)result.rules.push({rule,count:matching.length,hosts:new Set(matching.map(l=>l.r.host)).size});
     }
@@ -334,6 +399,6 @@ const Model = (() => {
     })}));
     return {rows,hosts,gap:false};
   }
-  return {limit,byteLimit,normalize,snapshot,parse,merge,combineHost,markEvictions,hasLoss,investigate,follow,brief,links,demo};
+  return {limit,byteLimit,normalize,snapshot,parse,merge,combineHost,markEvictions,hasLoss,investigate,follow,findings,brief,links,demo};
 })();
 if(typeof module!=='undefined')module.exports=Model;

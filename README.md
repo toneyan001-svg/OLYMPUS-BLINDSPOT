@@ -3,13 +3,13 @@
 **See the unseen. Reconstruct the attack.**  
 A project by **OLYMPUS.AM**
 
-**0.3.0 Public Beta 1 • Windows x64 • Russian / English / Armenian**
+**0.3.0 Public Beta 2 • Windows x64 • Russian / English / Armenian**
 
 If someone signed in remotely last night, what do your logs actually show? BlindSpot checks which sources are readable. BlackBox lets you replay the records, open the evidence behind each lead and review several machines together without a hosted server.
 
 ## Windows desktop
 
-[По-русски — как подключить 10 ПК и проверить доставку аудита](docs/LAN-RU.md)
+[По-русски — как подключить 10 ПК и проверить доставку аудита](docs/LAN-RU.md) · [План и критерии проверки](docs/PLAN-RU.md)
 
 **[Download a public beta from GitHub Releases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases)**. For the administrator PC choose `BlindSpot-0.3.0-Setup.exe`. On each authorized workstation use `BlindSpotAgent.exe` from the same prerelease. Check the SHA-256 for each download against that release’s `SHA256SUMS.txt`. The files are unsigned. Use a test network. Ten processes on one isolated Windows runner do not establish reliability on ten physical PCs.
 
@@ -25,6 +25,12 @@ For workstations only, download **BlindSpotAgent-0.3.0-Windows-x64** from the sa
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
 
 Before repair, update or removal, close both BLINDSPOT and the agent, including their tray windows. Setup checks this Windows user’s existing profile locks before changing program files. A busy or inaccessible lock stops silent setup with exit code 3. A closed app can be repaired even when an empty lock file remains. The uninstaller leaves the local profile, enrollment, queue and any saved history in place. Revoke invitations and manage retained data separately before retiring a PC.
+
+## Investigate an alert
+
+- In **Network map**, pick a remote sign-in after a failure. The source opens the first failure and the receiving PC opens the sign-in. A dashed link to a second PC is a hypothesis. **Compare records** opens both the outbound TCP record and the other computer’s network sign-in. Neither event proves that the first session caused the second. Change the replay time or PC filter to restrict evidence.
+- **Review sign-in** answers five questions in the selected language. It shows the recorded method of entry, UTC times, relevant hosts, actions and next checks. It separates actions in each session from events close in time. The technical HTML includes the latest eligible review. The management summary contains only aggregate results and fixed guidance.
+- **File activity** has several levels of evidence. A burst of 20 changed paths in 30 seconds can be a normal backup. A separate signal requires 20 distinct names with the same added suffix across at least two folders and two recognized document types within 30 seconds on one PC. It uses either renames in a locally watched folder or file creation records from Sysmon 11. It excludes common backup, archive, temporary and sync extensions. A batch rename can still trigger this rule. Defender event 1116 with an explicit ransomware family prefix is reported separately. None of these rules proves encryption, inspects file contents, or automatically blocks anything.
 
 ## Share a report
 
@@ -95,6 +101,8 @@ node --test tests/model.test.js
 The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. For the optional UI suite install Python Playwright and Chromium, then run `python tests/interface.py`. It combines ten synthetic hosts and tests replay, language switching, reports, import validation and the desktop bridge contract. No signing certificate or open-source license is included. Third-party WebView2 notices are bundled with the application.
 
 On the disposable Windows runner, **Windows desktop checks** also exercises the tray console with ten separate test processes. One test restores ten full 3,200-row queues. A separate run uses six rounds at 30-second intervals. One test process connects to a deliberately unavailable loopback port for four rounds. The test checks stale status, listener restart, delivery of 550 queued rows plus 100 fresh rows and restoration of all 7,500 distinct events. Invitations and test profiles are temporary. The CI entry points are removed before packaging.
+
+The additional fleet test uses 10, 50 and 100 individually approved synthetic profiles on loopback with ten concurrent TLS workers. It restores each protected queue, merges an overlapping scan and checks the identities of all 250 distinct events per profile. It uses a test receipt without the desktop UI. The separate model test repeats the uploads and restores the combined history. This is not a physical network benchmark.
 
 Run `python tests/soak.py` after bundling for a short, offline viewer test with 10 synthetic senders. For real 30-second spacing use `python tests/soak.py --cycles 61 --interval 30`. It checks capacity, duplicate retries, an interruption, stale status and restoration in Chromium. The measured merge time and collected JavaScript heap exclude TLS, DPAPI and the native applications.
 

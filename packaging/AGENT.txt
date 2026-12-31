@@ -1,4 +1,4 @@
-BLINDSPOT Agent 0.3.0 Public Beta 1  •  OLYMPUS.AM
+BLINDSPOT Agent 0.3.0 Public Beta 2  •  OLYMPUS.AM
 Windows x64  •  .NET Framework 4.8  •  LAN TCP 47731
 
 RU

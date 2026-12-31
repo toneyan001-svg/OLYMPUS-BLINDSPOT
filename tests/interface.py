@@ -66,12 +66,14 @@ with sync_playwright() as p:
     assert el('.case-report .trace-step').count()==1
     with page.expect_download() as cutoff:el('[data-action=report]').click()
     early=Path(cutoff.value.path()).read_text()
+    assert 'class="answers"' in early and 'SERVER-01 · Доступ' not in early
     assert '0xa01' in early and '0xb05' not in early and 'budget.xlsx' not in early
     el('[data-action=end]').click()
     assert el('.case-report .trace-step').count()==6
     with page.expect_download() as complete:el('[data-action=report]').click()
     assert complete.value.suggested_filename=='BlindSpot-Technical.html'
     html=Path(complete.value.path()).read_text()
+    assert 'class="answers"' in html and page.evaluate("t('verifyFiles')") in html
     assert '0xb05' in html and 'budget.xlsx' in html and '53128' in html
     assert 'Content-Security-Policy' in html and '<script' not in html and '<button' not in html
     assert 'possibleHop' not in html and page.evaluate("t('hopNote')") in html
@@ -102,6 +104,46 @@ with sync_playwright() as p:
             assert page.evaluate('document.body.scrollWidth<=innerWidth')
     el('nav [data-action=map]').click()
     assert el('.edge').count()==4
+    for locale in ('ru','hy','en'):
+        el('#lang').select_option(locale)
+        assert el('.route-node').count()==3
+        el('[data-mapnode=source]').click()
+        assert '4625' in el('dialog').inner_text()
+        el('[data-action=close]').click()
+        el('[data-pair]').click()
+        assert el('dialog .entry').count()==2
+        el('dialog .entry').first.click()
+        assert '53128' in el('dialog').inner_text() and 'Sysmon' in el('dialog').inner_text()
+        el('[data-action=close]').click()
+        el('[data-action=mapReview]').click()
+        assert el('dialog .answers article').count()==5
+        assert page.evaluate("""()=>{
+          const body=document.querySelector('dialog .answers').textContent;
+          return ['howIn','whenIn','whichPc','whatDone','nextAction','entryUnknown','verifyFiles','verifyProtection']
+            .every(k=>body.includes(t(k)))&&body.includes('budget.xlsx')&&body.includes('viewer.exe');
+        }""")
+        el('[data-action=close]').click()
+    el('#seek').evaluate("(e)=>{e.value=Date.parse('2026-01-01T03:52:00Z');e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}")
+    assert el('.route-node').count()==2 and el('[data-pair]').count()==0
+    assert 'SERVER-01' not in el('.route').inner_text()
+    el('[data-action=end]').click()
+    assert el('.route-node').count()==3
+    # An additional sign-in can be selected without matching the earlier path.
+    page.evaluate("""()=>{
+        const demo=Model.demo();
+        addRows(sessions.demo,[{...demo.rows[0],record:'8000',time:'2026-01-01T04:02:00.000Z'},
+          {...demo.rows[47],record:'8001',time:'2026-01-01T04:03:00.000Z'}]);
+        render();
+    }""")
+    el('[data-mapmove="-1"]').click()
+    assert '8001' in el('.route').inner_text() and el('[data-pair]').count()==0
+    el('[data-mapmove="1"]').click()
+    assert el('[data-pair]').count()==1
+    page.evaluate("sessions.demo=Model.demo(); render()")
+    for width in (900,1024,1280):
+        page.set_viewport_size({'width':width,'height':720})
+        assert page.evaluate("Array.from(document.querySelectorAll('.route,.route-node')).every(n=>n.scrollWidth<=n.clientWidth+1)")
+    page.set_viewport_size({'width':1350,'height':840})
     el('#host').select_option('SERVER-01')
     assert el('.edge').count()==2
     el('#input').set_input_files([envelope('PC-'+str(i)) for i in range(10)])

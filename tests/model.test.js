@@ -249,3 +249,92 @@ test('only mutually unique matches are displayed and ambiguity is explained',()=
   assert.equal(trace(two).candidates,0);
   assert.equal(trace(two,Date.parse('2026-01-01T03:52:04Z')).uncertainLink,false);
 });
+
+function changedNames(n=20,source='watcher'){
+  const remote=source==='sysmon';
+  return Array.from({length:n},(_,i)=>m.normalize({...sample.rows[0],host:'LAB',
+    kind:remote?'file':'renamed',record:String(i),code:remote?11:0,
+    channel:remote?'Microsoft-Windows-Sysmon/Operational':'FileSystemWatcher',
+    detail:'C:/Test/'+(i%3)+'/name'+i+(i%2?'.docx':'.pdf')+'.locked',
+    time:new Date(Date.parse(sample.rows[0].time)+i*1000).toISOString()}));
+}
+const suffixLeads=rows=>m.investigate(rows).filter(r=>r.rule==='suffix');
+test('a suspicious suffix needs twenty different files, two folders and two document types',()=>{
+  for(const source of ['sysmon','watcher']){
+    const rows=changedNames(20,source);
+    assert.equal(suffixLeads(rows.slice(0,19)).length,0);
+    const alerts=suffixLeads(rows);
+    assert.equal(alerts.length,1);
+    assert.deepEqual(alerts[0].evidence,rows);
+    assert.equal(suffixLeads([...rows.slice(0,19),{...rows[19],detail:rows[18].detail.toUpperCase()}]).length,0);
+    for(const edit of [
+      r=>r.detail.replace(/Test.\d/,'Test/1'), r=>r.detail.replace('.pdf','.docx'),
+      r=>r.detail.replace('.locked',''), r=>r.detail.replace('.locked','.bak'),
+      r=>r.detail.replace('.locked','.zip'), r=>r.detail.replace('.locked','.tmp'),
+      r=>r.detail.replace('.locked','.sync'), r=>r.detail.replace('.locked','.gpg')
+    ])assert.equal(suffixLeads(rows.map(r=>({...r,detail:edit(r)}))).length,0);
+    assert.equal(suffixLeads(rows.map(r=>({...r,kind:'created'}))).length,0);
+  }
+});
+test('suffix alerts neither cross hosts, sources and restarts nor consume later evidence',()=>{
+  const base=changedNames(),last=base.at(-1),before=base.slice(0,-1);
+  for(const diff of [{host:'ANOTHER'},changedNames(20,'sysmon').at(-1),{time:'2026-01-01T03:41:30.001Z'},
+      {code:11},{detail:'C:/Test/2/name19.docx.other'}])
+    assert.equal(suffixLeads([...before,{...last,...diff}]).length,0);
+  assert.equal(suffixLeads([...before,{...last,time:'2026-01-01T03:41:30.000Z'}]).length,1);
+  assert.equal(suffixLeads([...before,{...last,kind:'stop',channel:'System',code:6006},last]).length,0);
+  const large=changedNames(60);
+  const alerts=suffixLeads(large);
+  assert.equal(alerts.length,2);
+  for(const a of alerts){
+    assert(a.evidence.includes(a.r));
+    assert(a.evidence.every(r=>Date.parse(a.r.time)-Date.parse(r.time)<=30000));
+    assert.equal(new Set(a.evidence.map(r=>r.detail)).size,20);
+  }
+});
+test('Defender family alerts need the original provider, event code and category',()=>{
+  const e={...sample.rows[49],kind:'threat',code:1116,detail:'Ransom:Win32/Example.A'};
+  const leads=m.investigate([e]);
+  assert.equal(leads.length,1);
+  assert.equal(leads[0].rule,'ransom');
+  for(const detail of ['Example','C:/Data/Ransom:Win32/Example','Trojan:Win32/Ransom','Ransom:']){
+    assert.equal(m.investigate([{...e,detail}])[0].rule,'threat');
+  }
+  for(const diff of [{channel:'System'},{code:1117},{kind:'action'}])
+    assert.equal(m.investigate([{...e,...diff}]).length,0);
+  const brief=m.brief(sample.hosts,[e],leads);
+  assert.equal(brief.rules[0].rule,'ransom');
+  assert(!JSON.stringify(brief).includes('Example'));
+});
+test('case findings distinguish sessions on each PC, nearby facts and a pair of supporting records',()=>{
+  const data=trace(sample.rows);
+  assert.deepEqual(data.hops,[{link:sample.rows[50],login:sample.rows[51]}]);
+  const f=m.findings(data);
+  assert.deepEqual(f.peers,['SERVER-01']);
+  assert.deepEqual(f.local.map(s=>s.r),[sample.rows[48]]);
+  assert.deepEqual(f.other.map(s=>s.r),[sample.rows[52]]);
+  assert.deepEqual(f.nearby.map(s=>s.r),[sample.rows[49]]);
+  for(const end of [47,49,50]){
+    const early=trace(sample.rows,Date.parse(sample.rows[end].time));
+    assert.deepEqual(early.hops,[]);
+    assert.deepEqual(m.findings(early).other,[]);
+    assert.deepEqual(m.findings(early).peers,[]);
+  }
+});
+test('10, 50 and 100 synthetic workstations keep event identity and do not invent remote links',()=>{
+  for(const size of [10,50,100]){
+    const hosts=Array.from({length:size},(_,i)=>({...sample.hosts[0],host:'BENCH-'+i}));
+    const rows=hosts.flatMap(({host},i)=>Array.from({length:250},(_,j)=>m.normalize({
+      ...sample.rows[0],host,record:String(j),source:'192.0.2.'+(i+1),
+      detail:'synthetic',time:new Date(Date.UTC(2026,0,1,0,0,j)).toISOString()})));
+    const merged=m.merge([],rows);
+    const retry=m.merge(merged.rows,rows);
+    assert(!merged.gap&&!retry.gap);
+    assert.equal(retry.rows.length,size*250);
+    assert.equal(new Set(retry.rows.map(r=>r.host)).size,size);
+    assert.deepEqual(m.investigate(retry.rows),[]);
+    const restored=m.parse({format:'olympus-v1',demo:false,hosts,rows:retry.rows});
+    assert.equal(restored.rows.length,size*250);
+    assert.equal(restored.hosts.length,size);
+  }
+});

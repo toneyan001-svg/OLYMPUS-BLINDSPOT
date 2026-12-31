@@ -55,7 +55,7 @@ jobs:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT' &&
-      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 1')
+      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 2')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,16 +83,18 @@ jobs:
           cat > notes.md <<'NOTES'
           Windows x64 public test build from OLYMPUS.AM. Unsigned. Install the console on one administrator PC. Each authorized workstation needs only BlindSpotAgent.exe and a separate private invitation. Compare the full fingerprint before approving. Sign-in startup is optional and off by default.
 
+          Beta 2 adds a five-question investigation, evidence-linked sign-in map and ransomware indicators. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed.
+
           Requires .NET Framework 4.8. The console also requires WebView2. Use only on a trusted LAN. The ten-client test runs on one isolated host. Multi-day and physical network validation remain open.
           NOTES
           echo >> notes.md
           echo "[Инструкция на русском](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/LAN-RU.md) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
-          gh release create v0.3.0-beta.1 --prerelease --target "$GITHUB_SHA" \
-            --title "BLINDSPOT 0.3.0 Public Beta 1 · OLYMPUS.AM" --notes-file notes.md \
+          gh release create v0.3.0-beta.2 --prerelease --target "$GITHUB_SHA" \
+            --title "BLINDSPOT 0.3.0 Public Beta 2 · OLYMPUS.AM" --notes-file notes.md \
             BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe *.zip SHA256SUMS.txt
           mkdir downloaded
-          gh release download v0.3.0-beta.1 --dir downloaded
+          gh release download v0.3.0-beta.2 --dir downloaded
           (cd downloaded && sha256sum --strict --check ../SHA256SUMS.txt)
           cmp SHA256SUMS.txt downloaded/SHA256SUMS.txt
-          test "$(gh release view v0.3.0-beta.1 --json isPrerelease --jq .isPrerelease)" = "true"
+          test "$(gh release view v0.3.0-beta.2 --json isPrerelease --jq .isPrerelease)" = "true"
           echo "Verified prerelease downloads from $GITHUB_SHA"

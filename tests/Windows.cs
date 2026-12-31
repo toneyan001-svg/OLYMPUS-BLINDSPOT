@@ -216,6 +216,7 @@ namespace Olympus {
 class WindowsTest {
     [STAThread]
     static int Main(string[] args){
+        if(args.Length==1&&args[0]=="--fleet")return FleetTest.Run();
         if(args.Length==1&&args[0]=="--continuity")return ContinuityTest.Run();
         var snap=Collector.Scan(1);
         if(snap.checks.Count!=11) return 1;
@@ -270,6 +271,15 @@ class WindowsTest {
                     "document.querySelector('dialog').textContent.includes('0xb05')");
                 if(follow!="true")code=6;
                 Console.WriteLine("Sign-in review "+follow);
+                string map=await view.CoreWebView2.ExecuteScriptAsync(
+                    "(()=>{if(document.querySelectorAll('dialog .answers article').length!==5)return false;"+
+                    "document.querySelector('dialog [data-action=close]').click();"+
+                    "document.querySelector('nav [data-action=map]').click();"+
+                    "if(document.querySelectorAll('.route-node').length!==3)return false;"+
+                    "document.querySelector('[data-pair]').click();"+
+                    "return document.querySelectorAll('dialog .entry').length===2;})()");
+                if(map!="true")code=7;
+                Console.WriteLine("Interactive case map and five answers "+map);
             }
             app.Close();
         };

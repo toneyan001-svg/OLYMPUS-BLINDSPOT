@@ -127,14 +127,14 @@ function eventPanel(n){
   const small=page==='overview'||page==='reports';
   return '<div class="panel">'+head(t('recent')+' · '+display.length,small?btn('timeline',t('show')+' →','flat'):'UTC')+(display.length?display.slice(0,n).map((r,i)=>entry(r,i)).join(''):emptyView())+(!small?more(display.length,n):'')+'</div>';
 }
-const reason=rule=>t(({sequence:'seqText',burst:'burstText',cleared:'clrText',protection:'proText',threat:'threatText'})[rule]);
+const reason=rule=>t(({sequence:'seqText',burst:'burstText',suffix:'suffixText',ransom:'ransomText',cleared:'clrText',protection:'proText',threat:'threatText'})[rule]);
 function leadLabel(a){
   return a.rule==='sequence'?t('failed')+' × '+(a.evidence.length-1)+' → '+t('remote'):t(a.rule);
 }
 function leadPanel(n){
   const small=page==='overview'||page==='reports';
   return '<div class="panel">'+head(t('leads')+' · '+leads.length,small?btn('alerts',t('show')+' →','flat'):'')+
-  (leads.length?leads.slice(0,n).map(({rule,r},i)=>'<button class="lead" data-lead="'+i+'"><h3 class="amber">'+leadLabel(leads[i])+'</h3><small>'+esc(r.host)+' · '+stamp(r.time)+' UTC</small><p>'+reason(rule)+'</p></button>').join(''):emptyView('quiet'))+
+  (leads.length?leads.slice(0,n).map(({rule,r},i)=>'<button class="lead '+(['suffix','ransom'].includes(rule)?'urgent':'')+'" data-lead="'+i+'"><h3 class="amber">'+leadLabel(leads[i])+'</h3><small>'+esc(r.host)+' · '+stamp(r.time)+' UTC</small><p>'+reason(rule)+'</p></button>').join(''):emptyView('quiet'))+
   (!small?more(leads.length,n):'')+'<p class="pad muted">'+t('unknown')+'</p></div>';
 }
 function coverageLoss(h){
@@ -154,10 +154,42 @@ function coverage(h){
     return '<tr><td>'+label(c.group)+'<small>'+esc(c.channel)+'</small></td><td><span class="chip '+(state==='ok'?'good':state==='none'||state==='limited'?'warn':'bad')+'">'+t(state)+'</span></td><td>'+c.count+(c.skipped?'<small>'+t('skipped')+' '+c.skipped+'</small>':'')+'</td><td>'+stamp(c.oldest)+'</td></tr>';
   }).join('')+'</tbody></table></div>';
 }
-let edges=[];
+let edges=[],mapCase=null,mapAnchor=null,hopLimit=6;
 function mapPanel(past){
   edges=Model.links(past);
-  return '<div class="panel">'+head(t('map')+' · '+edges.length)+(edges.length?edges.slice(0,limit).map((v,i)=>'<button class="edge" data-edge="'+i+'"><span class="machine">'+icon('pcs')+' '+esc(v.a)+'</span><span class="link">'+esc(v.r.host)+' · ×'+v.count+'</span><span class="machine">'+icon('pcs')+' '+esc(v.b)+'</span></button>').join(''):emptyView())+more(edges.length,limit)+'</div>';
+  const cases=leads.filter(a=>a.rule==='sequence');
+  const index=Math.max(0,cases.findIndex(c=>c.r===mapAnchor));
+  const current=cases[index];
+  if(!current||current.r!==mapAnchor)hopLimit=6;
+  mapAnchor=current?.r||null;
+  mapCase=current?Model.follow(past,current,cursor):null;
+  const move=(offset,name)=>'<button data-mapmove="'+offset+'" '+(!cases[index+offset]?'disabled':'')+'>'+t(name)+'</button>';
+  const selector=cases.length>1?'<div class="row">'+move(1,'prevCase')+'<small>'+(cases.length-index)+' / '+cases.length+'</small>'+move(-1,'nextCase')+'</div>':'';
+  const route='<div class="panel">'+head(t('accessPath'),selector)+(mapCase?routePanel(mapCase):emptyView('noChain'))+'</div>';
+  return route+'<div class="panel">'+head(t('rawLinks')+' · '+edges.length)+(edges.length?edges.slice(0,limit).map((v,i)=>'<button class="edge" data-edge="'+i+'"><span class="machine">'+icon('pcs')+' '+esc(v.a)+'</span><span class="link">'+esc(v.r.host)+' · ×'+v.count+'</span><span class="machine">'+icon('pcs')+' '+esc(v.b)+'</span></button>').join(''):emptyView())+more(edges.length,limit)+'</div>';
+}
+function routePanel(review){
+  const {anchor,first,hops,failed}=review;
+  const node=(key,name,value,r,what,colour)=>'<button data-mapnode="'+key+'" class="route-node '+colour+'">'+
+    '<span>'+icon(what,16)+t(name)+'</span><b>'+esc(value)+'</b><small>'+stamp(r.time)+' UTC · #'+esc(r.record)+'</small></button>';
+  const start=node('source','firstFailed',first.source,first,'lock','blue');
+  const pc=node('login','remote',anchor.host,anchor,'pcs','mint');
+  const destinations=hops.slice(0,hopLimit).map(({login},i)=>
+    '<div class="branch">'+node(i,'possibleTarget',login.host,login,'pcs','amber')+
+    '<button class="flat" data-pair="'+i+'">'+t('showPair')+' ↗︎</button></div>').join('');
+  const caveat=review.uncertainLink?t('uncertainLink'):hops.length?t('hopNote'):t('noHop');
+  return '<div class="pad stack"><div class="row spread"><span class="break">'+esc(anchor.account)+' · '+t('failed')+' × '+failed+
+    '</span>'+btn('mapReview',t('openCase'),'primary')+'</div>'+
+    '<div class="route">'+start+'<i aria-hidden="true"></i>'+pc+
+    (destinations?'<div class="branches">'+destinations+'</div>':'')+'</div>'+
+    (hops.length>hopLimit?btn('moreHops',t('moreHops')+' · '+(hops.length-hopLimit)):'')+
+    '<p class="muted">'+(hops.length?t('mapHelp')+' ':'')+caveat+'</p></div>';
+}
+function comparePair(hop){
+  halt();
+  detailRows=[hop.link,hop.login];
+  modal(t('relatedRecords'),'<p class="pad">'+t('hopNote')+'</p>'+
+    detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="pad muted">'+t('unknown')+'</p>');
 }
 function modal(title,content){
   $('detail').innerHTML='<div class="row spread"><h2>'+title+'</h2>'+btn('close',t('close'))+'</div>'+content;
@@ -172,15 +204,48 @@ function eventContext(r){
   return [r.account,r.source,r.sourcePort?t('sourcePort')+' '+r.sourcePort:'',r.dest,r.detail,
     r.logon?t('logon')+' '+r.logon:''].filter(Boolean).join(' · ');
 }
+function answers(review,story){
+  const {anchor,first}=review;
+  const {peers,local,other,nearby}=Model.findings(review);
+  const shortList=list=>list.slice(0,4).join(', ')+(list.length>4?' +'+(list.length-4):'');
+  const evidence=entries=>entries.map(s=>s.r);
+  function actions(entries,heading){
+    if(!entries.length)return '';
+    const rows=evidence(entries);
+    const counts=['process','access'].map(kind=>{
+      const items=rows.filter(r=>r.kind===kind);
+      if(!items.length)return '';
+      const item=items[0];
+      return t(kind)+' × '+items.length+' · '+item.host+' · '+(item.detail||item.channel)+' #'+item.record;
+    });
+    return heading+' — '+counts.filter(Boolean).join(' / ');
+  }
+  const timing=nearby.length?anchor.host+' · '+t('timeOnly')+' — '+shortList(evidence(nearby).map(r=>t(r.kind)+' #'+r.record)):'';
+  const checks=[t('askOwner')];
+  if(nearby.some(s=>s.r.kind==='cleared'))checks.push(t('verifyClear'));
+  if(nearby.some(s=>['protection','threat'].includes(s.r.kind)))checks.push(t('verifyProtection'));
+  if([...local,...other].some(s=>s.r.kind==='access'))checks.push(t('verifyFiles'));
+  if(review.candidates)checks.push(t('hopNote'));
+  const parts=[
+    ['howIn',[story,t('entryUnknown'),review.failed===1?t('singleAttempt'):'']],
+    ['whenIn',[t('firstFailed')+' · '+stamp(first.time)+' UTC #'+first.record,
+      t('remote')+' · '+stamp(anchor.time)+' UTC #'+anchor.record]],
+    ['whichPc',[t('remote')+' · '+anchor.host,peers.length?t('possibleHop')+' · '+shortList(peers):t('noHop'),
+      review.uncertainLink?t('uncertainLink'):'']],
+    ['whatDone',[actions(local,t('sameSession'))||t('noAction'),actions(other,t('peerActivity')),timing,t('unknown')]],
+    ['nextAction',checks]
+  ];
+  return '<div class="answers">'+parts.map(([title,lines],i)=>
+    '<article><h3><span>0'+(i+1)+'</span> '+t(title)+'</h3>'+
+    lines.filter(Boolean).map(line=>'<p>'+esc(line)+'</p>').join('')+'</article>').join('')+'</div>';
+}
 function caseNotes(review,interactive){
   const {anchor,steps,first}=review;
   const fields={pc:anchor.host,ip:anchor.source,user:anchor.account,count:review.failed};
   if(lang==='ru')fields.attempts=({one:'неудачную попытку',few:'неудачные попытки',many:'неудачных попыток'})[new Intl.PluralRules('ru').select(review.failed)];
   const story=t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
-  const note=review.candidates?t('hopNote'):t('noHop');
-  const hints=[review.failed===1?t('singleAttempt'):'',review.uncertainLink?t('uncertainLink'):'',
-    !anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
-    review.ambiguous?t('reusedLogon'):'',t('askOwner'),note,t('unknown')].filter(Boolean);
+  const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
+    review.ambiguous?t('reusedLogon'):''].filter(Boolean);
   const shown=steps.slice(0,60);
   const records=shown.map(({r,basis},i)=>{
     const tag=interactive?'button':'article';
@@ -189,11 +254,10 @@ function caseNotes(review,interactive){
         '<small class="'+color+'">'+t(basis)+'</small><b>'+stamp(r.time)+' UTC · '+esc(r.host)+' · '+t(r.kind)+'</b>'+
         '<span>'+esc(eventContext(r))+'</span><small>'+esc(r.channel+' · '+r.code+' #'+r.record)+'</small></'+tag+'>';
   }).join('');
-  return '<div class="story stack"><p>'+esc(story)+'</p>'+
-    '<small>'+t('firstFailed')+' · '+stamp(first.time)+' UTC · '+esc(first.channel+' #'+first.record)+'</small>'+
-    '<p class="muted">'+t('facts')+'</p><div class="trace-items">'+records+'</div>'+
-    (shown.length<steps.length?'<p>'+t('traceMore')+'</p>':'')+
-    '<h3>'+t('nextCheck')+'</h3><ul>'+hints.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>';
+  return '<div class="story stack">'+answers(review,story)+
+    (hints.length?'<ul>'+hints.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
+    '<h3>'+t('basis')+'</h3><p class="muted">'+t('facts')+'</p><div class="trace-items">'+records+'</div>'+
+    (shown.length<steps.length?'<p>'+t('traceMore')+'</p>':'')+'</div>';
 }
 function latestCase(){
   const lead=leads.find(a=>a.rule==='sequence');
@@ -207,6 +271,7 @@ function showReview(){
   $('detail').scrollTop=0;
 }
 function showLead(lead){
+  halt();
   detailRows=lead.evidence;
   selectedReview=Model.follow(pool,lead,cursor);
   const action=selectedReview?'<div class="review-action">'+btn('follow',t('follow'),'primary')+'</div>':'';
@@ -214,7 +279,7 @@ function showLead(lead){
 }
 function halt(){ clearInterval(playId);playId=null; }
 function reset(){
-  halt(); cursor=null;host=kind=query='';$('query').value='';limit=60;
+  halt();mapAnchor=null;mapCase=null;hopLimit=6;cursor=null;host=kind=query='';$('query').value='';limit=60;
 }
 function go(k){
   halt();limit=60;
@@ -312,6 +377,7 @@ function reportShell(title,scope,body){
     .metrics b{display:block;color:#11695d;font-size:27px;line-height:1.2;margin-top:3px}
     .notice{border-left:3px solid #ab6117;padding:10px 14px;background:#fff6e7;margin:16px 0}
     .trace-step b,.trace-step span{display:block}.trace-step{border-left:3px solid #397a78;margin:8px 0;background:#f2f7f8}
+    .answers article{padding:10px 0}.answers h3 span{color:#087967;margin-right:6px}.answers p{margin:4px 0 0}
     .story ul{padding-left:22px}.story li+li{margin-top:6px}
     footer{border-top:1px solid #b6c7cf;margin-top:34px;padding:16px 0;color:#526876;font-size:13px}
     @media print{body{margin:0;padding:0}table{font-size:9px}th,td{padding:5px}.metrics div{padding:8px}}
@@ -390,6 +456,22 @@ function report(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(page==='map'&&mapCase){
+    if('mapmove' in d){
+      halt();
+      const cases=leads.filter(a=>a.rule==='sequence');
+      const next=cases[cases.findIndex(a=>a.r===mapAnchor)+Number(d.mapmove)];
+      if(next){mapAnchor=next.r;hopLimit=6;render();}
+      return;
+    }
+    if('pair' in d)return comparePair(mapCase.hops[d.pair]);
+    if('mapnode' in d){
+      halt();
+      return showRow(d.mapnode==='login'?mapCase.anchor:d.mapnode==='source'?mapCase.first:mapCase.hops[d.mapnode].login);
+    }
+    if(d.action==='mapReview'){halt();selectedReview=mapCase;return showReview();}
+    if(d.action==='moreHops'){halt();hopLimit+=12;return render();}
+  }
   if(d.audit||d.peer||d.remove||['listen','stopReceiver','refresh','invite','retryHistory','remember','forget','tray','trayWatch'].includes(d.action))return teamAction(d);
   if('row' in d)return showRow(display[d.row]);
   if('lead' in d)return showLead(leads[d.lead]);
