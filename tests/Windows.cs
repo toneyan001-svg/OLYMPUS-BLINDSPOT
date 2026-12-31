@@ -64,7 +64,7 @@ namespace Olympus {
                 "sessions.local.rows.filter(r=>r.host==='SYNTH-01'&&r.record==='12').length===1");
             if(visible!="true" || !restored.Contains("SYNTH-01") || restored.Contains(invitation.key) ||
                 !seen.ContainsKey("SYNTH-01") || stats["SYNTH-01"].rows!=1 ||
-                stats["SYNTH-01"].empty!=10 || stats["SYNTH-01"].gap)return false;
+                stats["SYNTH-01"].retry!=null || stats["SYNTH-01"].empty!=10 || stats["SYNTH-01"].gap)return false;
             var fresh=new ReceiptHistory(new LocalStore(root));fresh.Load();
             var last=seen[invitation.label];
             if(fresh.Failed||fresh.Previous(hub.ReceiptBinding(invitation.label))!=last)return false;
@@ -115,6 +115,12 @@ namespace Olympus {
                 "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===180 && agentStatus(d)==='online')");
             restored=Encoding.UTF8.GetString(new LocalStore(root).Read("history"));
             if(actual!="true" || seen.Count!=10 || cards.Any(c=>!restored.Contains(c.label)||restored.Contains(c.key)))return false;
+            if(stats.Values.Count(a=>a.retry!=null)!=1||stats[cards[1].label].retry.included!=1||
+                stats[cards[1].label].retry.prior!=1||String.IsNullOrEmpty(stats[cards[1].label].retriedAt))return false;
+            var nextStats=new AuditStats(sample);
+            nextStats.Confirm(stats[cards[1].label]);
+            if(nextStats.retry==null||nextStats.retriedAt!=stats[cards[1].label].retriedAt)return false;
+            Console.WriteLine("The single previously unconfirmed queue is identified among ten devices.");
             // Discard volatile rows, then use the normal startup restoration path.
             await view.CoreWebView2.ExecuteScriptAsync("sessions.local=empty();render();true");
             TeamRequest("team:init");
@@ -130,6 +136,7 @@ namespace Olympus {
             await Task.Run(()=>RunClients(cards,testPort));
             var result=await view.CoreWebView2.ExecuteScriptAsync(
                 "team.devices.length===10 && team.devices.every(d=>d.audit?.rows===1 && "+
+                "d.audit.retry?.prior===1 && d.audit.retry.included===1 && !!d.audit.retriedAt && "+
                 "sessions.local.rows.filter(r=>r.host===d.label&&r.record==='71001').length===1)");
             if(result!="true")return false;
             Console.WriteLine("Ten agent test processes, consent, protected retry and independent UI receipts verified.");
@@ -146,6 +153,7 @@ namespace Olympus {
                 await Task.Run(()=>RunClients(cards,testPort,true));
                 var complete=await view.CoreWebView2.ExecuteScriptAsync(
                     "!historyProblem && team.devices.length===10 && team.devices.every(d=>d.audit?.rows===251 && "+
+                    "d.audit.retry?.prior===251 && d.audit.retry.included===251 && !!d.audit.retriedAt && "+
                     "sessions.local.rows.filter(r=>r.host===d.label&&r.record==='71002').length===1 && "+
                     "sessions.local.rows.filter(r=>r.host===d.label&&r.kind==='process'&&r.detail.endsWith('пример.exe')).length===250)");
                 if(complete!="true")return false;

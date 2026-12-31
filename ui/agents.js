@@ -18,8 +18,11 @@ function auditStatus(device){
   if(a.limited)flags.push(t('limited')+' · '+a.limited);
   if(a.empty)flags.push(t('emptyChecks')+' · '+a.empty);
   if(Math.abs(Date.parse(device.last)-Date.parse(a.scanned))>120000)flags.push(t('auditDelay'));
+  const recovery=a.retry&&a.retriedAt?'<small class="queue-receipt">'+esc(t('lastRetry'))+' · '+
+    (a.retry.prior?esc(a.retry.included)+' / '+esc(a.retry.prior):esc(t('checksOnly')))+
+    '<br>'+esc(stamp(a.retriedAt))+' UTC</small>':'';
   return '<button class="flat" data-audit="'+esc(device.label)+'">'+t('events')+' · '+a.rows+'</button>'+
-    flags.map(text=>'<small class="amber">'+esc(text)+'</small>').join('');
+    flags.map(text=>'<small class="amber">'+esc(text)+'</small>').join('')+recovery;
 }
 const addressMissing=()=>!!team.address&&!team.ips.includes(team.address);
 function renderTeamStatus(){

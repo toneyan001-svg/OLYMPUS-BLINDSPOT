@@ -131,7 +131,7 @@ with sync_playwright() as p:
       const now=new Date().toISOString();
       window.teamState={type:'team',address:'192.168.0.10',ips:['192.168.0.10'],pin:'AB',
         devices:[{label:'PC-42',last:now,audit:{rows:1,gap:true,unavailable:2,limited:1,empty:4,
-          scanned:new Date(Date.now()-121000).toISOString()}},{label:'PC-43',last:''},
+          retry:{prior:4,included:1},retriedAt:now,scanned:new Date(Date.now()-121000).toISOString()}},{label:'PC-43',last:''},
           {label:'PC-44',last:new Date(Date.now()-96000).toISOString()}],keep:false};
       receive({data:teamState});
       window.batch={type:'remote',receipt:'t1',snapshot:{...Model.demo().hosts[0],host:'PC-42',
@@ -168,11 +168,14 @@ with sync_playwright() as p:
         el('#lang').select_option(locale)
         assert page.evaluate("document.body.scrollWidth<=innerWidth && document.querySelector('.agent-list').scrollWidth<=document.querySelector('.agent-list').parentElement.clientWidth+1")
         assert page.evaluate("document.querySelector('.agent-list').textContent.includes(t('auditDelay'))")
+        assert page.evaluate("document.querySelector('.agent-list .queue-receipt').textContent.includes(t('lastRetry')+' · 1 / 4')")
+        assert page.evaluate("auditStatus({last:'now',audit:{retry:{prior:0,included:0},retriedAt:'now'}}).includes(t('checksOnly'))")
         assert page.evaluate("Array.from(document.querySelectorAll('aside, nav button')).every(el=>el.scrollWidth<=el.clientWidth+1)")
     page.set_viewport_size({'width':1350,'height':840})
     page.evaluate("""receive({data:{...teamState,keep:true,timesFailed:true,
         devices:[{label:'PC-42',last:'',previous:new Date().toISOString()}]}})""")
     assert el('.agent-summary b').all_inner_texts()==['0','0','1']
+    assert el(".queue-receipt").count()==0
     assert el('.saved-receipt').inner_text()==page.evaluate("t('priorReceipt')")
     assert page.evaluate("document.querySelector('#content').textContent.includes(t('receiptWarning'))")
     assert el('[data-audit]').count()==0

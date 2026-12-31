@@ -128,6 +128,8 @@ Object.assign(messages,{
  batchGap:['Пропуски в очереди','Queue gaps','Հերթում բացեր կան'],
  unavailableChecks:['Недоступно','Unavailable','Անհասանելի'],
  emptyChecks:['Без событий','No matches','Առանց դեպքերի'],
+ lastRetry:['Последняя доставка из очереди','Last queue delivery','Վերջին առաքումը հերթից'],
+ checksOnly:['Только проверки','Checks only','Միայն ստուգումներ'],
  auditDelay:['Задержка или разница часов > 2 мин','Delay or clock difference over 2 min','Ուշացում կամ ժամերի տարբերություն՝ 2 րոպեից ավելի'],
  agentNote:['Статусы показывают приём в текущем сеансе. Через 95 секунд без подтверждения связь считается потерянной. Число событий открывает проверки источников. Повторные отправки могут содержать уже известные записи.','Status reflects this session. A device becomes stale after 95 seconds without a receipt. Select an event count to review source checks. Retries may include records already in the timeline.','Վիճակը վերաբերում է այս աշխատաշրջանին։ Առանց հաստատման 95 վայրկյան անց կապը համարվում է կորած։ Սեղմեք դեպքերի քանակը՝ աղբյուրները ստուգելու համար։ Կրկնակի փոխանցումները կարող են պարունակել արդեն ստացված տվյալներ։'],
  priorReceipt:['До перезапуска','Previous session','Նախորդ աշխատաշրջան'],

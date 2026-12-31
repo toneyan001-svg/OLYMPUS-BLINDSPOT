@@ -11,7 +11,14 @@ namespace Olympus {
         public int count, skipped;
     }
 
+    // Optional v1 metadata. These counts describe overlap with the last
+    // protected queue, not the number of new rows inserted by the receiver.
+    public sealed class RetryInfo {
+        internal const int Capacity=3200;
+        public int prior,included;
+    }
     public sealed class Snapshot {
+        public RetryInfo retry;
         public string host=Environment.MachineName, at;
         public bool gap;
         public List<Check> checks=new List<Check>();

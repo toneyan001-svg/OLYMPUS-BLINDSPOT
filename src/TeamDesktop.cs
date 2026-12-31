@@ -11,11 +11,18 @@ namespace Olympus {
         // Keep only aggregate values for the last confirmed batch. A pending
         // upload or a failed disk write must never turn a device green.
         sealed class AuditStats {
-            public string scanned;
+            public string scanned,retriedAt;
+            public RetryInfo retry;
+            internal void Confirm(AuditStats previous) {
+                if(retry!=null)retriedAt=DateTime.UtcNow.ToString("o",System.Globalization.CultureInfo.InvariantCulture);
+                else if(previous!=null) {
+                    retry=previous.retry;retriedAt=previous.retriedAt;
+                }
+            }
             public int rows,limited,unavailable,empty;
             public bool gap;
             internal AuditStats(Snapshot snapshot) {
-                scanned=snapshot.at;rows=snapshot.rows.Count;gap=snapshot.gap;
+                scanned=snapshot.at;rows=snapshot.rows.Count;gap=snapshot.gap;retry=snapshot.retry;
                 foreach(var c in snapshot.checks) {
                     if(c.status=="missing"||c.status=="denied"||c.status=="error")unavailable++;
                     else if(c.status=="limited"||c.skipped>0)limited++;
@@ -154,7 +161,12 @@ namespace Olympus {
                     }
                     var label=snapshot.host;
                     var summary=new AuditStats(snapshot);
-                    var receipt=receipts.Expect(label,reply,()=>stats[label]=summary);
+                    var receipt=receipts.Expect(label,reply,()=>{
+                        AuditStats previous;
+                        stats.TryGetValue(label,out previous);
+                        summary.Confirm(previous);
+                        stats[label]=summary;
+                    });
                     if(receipt==null)return;
                     try {QueueBatch(snapshot,receipt);}
                     catch(Exception) {receipts.Reject(receipt);}

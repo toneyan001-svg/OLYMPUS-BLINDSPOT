@@ -26,7 +26,7 @@ namespace Olympus {
     }
 
     internal sealed class Outbox {
-        internal const int Capacity=3200;
+        internal const int Capacity=RetryInfo.Capacity;
         readonly LocalStore store;
         readonly Invitation pairing;
 
@@ -64,15 +64,24 @@ namespace Olympus {
         }
 
         internal static Snapshot Combine(Snapshot scan,Snapshot previous) {
-            IEnumerable<Row> rows=scan.rows;
-            if(previous!=null)rows=rows.Concat(previous.rows);
-            var ordered=rows.GroupBy(r=>new {r.channel,r.record,r.time,r.code})
-                .Select(g=>g.First()).OrderByDescending(r=>r.time,StringComparer.Ordinal).ToList();
+            var saved=previous==null?Enumerable.Empty<Row>():previous.rows;
+            var prior=new HashSet<Row>(saved);
+            var ordered=scan.rows.Concat(saved).GroupBy(r=>new {r.channel,r.record,r.time,r.code})
+                .Select(g=>new {row=g.First(),wasQueued=g.Any(prior.Contains)})
+                .OrderByDescending(x=>x.row.time,StringComparer.Ordinal).ToList();
             var result=new Snapshot {
                 host=scan.host,at=scan.at,checks=scan.checks,
-                rows=ordered.Take(Capacity).ToList(),
                 gap=scan.gap||(previous!=null&&previous.gap)||ordered.Count>Capacity
             };
+            // Include the retry counters in every size probe. Even the final
+            // digit count matters when a batch is right at the byte limit.
+            Action<int> take=n=>{
+                result.rows=ordered.Take(n).Select(x=>x.row).ToList();
+                if(previous!=null)result.retry=new RetryInfo {
+                    prior=previous.rows.Count,included=ordered.Take(n).Count(x=>x.wasQueued)
+                };
+            };
+            take(Capacity);
             // An unusually large path or Unicode data can reach the byte cap
             // before the row cap. Only trim if needed, and always flag the gap.
             if(Lan.Encode(result).Length>Lan.Max) {
@@ -80,12 +89,12 @@ namespace Olympus {
                 int lo=0,hi=result.rows.Count;
                 while(lo<hi) {
                     int n=(lo+hi+1)/2;
-                    result.rows=ordered.Take(n).ToList();
+                    take(n);
                     if(Lan.Encode(result).Length<=Lan.Max)lo=n;
                     else hi=n-1;
                 }
                 if(lo==0)throw new InvalidDataException("Record too large.");
-                result.rows=ordered.Take(lo).ToList();
+                take(lo);
             }
             return result;
         }

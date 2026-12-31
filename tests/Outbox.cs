@@ -40,6 +40,12 @@ static class OutboxTest {
             s=>s.rows[0].logon="0x123",
             s=>s.rows[0].sourcePort="70000",
             s=>s.rows[0].outboundTcp=true,
+            s=>s.retry=new RetryInfo{prior=-1},
+            s=>s.retry=new RetryInfo{prior=1,included=-1},
+            s=>s.retry=new RetryInfo{prior=2,included=2},
+            s=>s.retry=new RetryInfo{prior=0,included=1},
+            s=>s.retry=new RetryInfo{prior=1,included=0},
+            s=>{s.retry=new RetryInfo{prior=3201,included=0};s.gap=true;},
             s=>s.at=DateTime.UtcNow.AddMinutes(10).ToString("o")
         }) {
             var invalid=Lan.Decode<Snapshot>(Lan.Encode(source));
@@ -139,6 +145,7 @@ static class OutboxTest {
                 throw new IOException("Simulated outage");
             });
             Check(checkpoint&&!result.delivered&&result.count==5,"write before attempted upload");
+            Check(box.Pending().retry==null,"initial attempt is not a retry");
             var fresh=new Outbox(new LocalStore(root),invite);
             var moved=invite.AtAddress("10.20.30.40");
             Check(moved.key==invite.key&&moved.pin==invite.pin&&moved.label==invite.label&&
@@ -162,6 +169,7 @@ static class OutboxTest {
                 throw new Exception("Cancelled job returned normally");
             }catch(OperationCanceledException){}
             Check(!sent&&fresh.Pending().rows.Count==7,"cancellation checkpoints newer rows");
+            Check(fresh.Pending().retry.prior==5&&fresh.Pending().retry.included==5,"previous queue including overlaps");
             var overlap=Sample(6,4);
             overlap.rows.Add(new Row{channel="System",code=6005,kind="start",record="6",time=overlap.rows[0].time,host="SYNTH"});
             result=fresh.Transfer(overlap,CancellationToken.None,(a,b,c)=>{
@@ -169,7 +177,10 @@ static class OutboxTest {
                 throw new IOException("Dropped acknowledgement");
             });
             Check(!result.delivered&&fresh.Pending().rows.Count==10,"lost receipt");
-            result=fresh.Transfer(overlap,CancellationToken.None,(a,b,c)=>Check(b.rows.Count==10,"duplicate retry"));
+            result=fresh.Transfer(overlap,CancellationToken.None,(a,b,c)=>{
+                Check(b.rows.Count==10,"duplicate retry");
+                Check(b.retry.prior==10&&b.retry.included==10,"retry reports last queue only");
+            });
             Check(result.delivered&&fresh.Pending()==null,"clear only on receipt");
             Check(result.at.Length==19&&new Outbox(new LocalStore(root),invite).Last()==result.at,"last receipt survives restart");
             Check(new Outbox(dir,other).Last()=="","another pairing has no prior receipt");
@@ -180,15 +191,21 @@ static class OutboxTest {
             var capped=Outbox.Combine(Sample(2500,1000),Sample(0,2600));
             Check(capped.gap&&capped.rows.Count==3200&&capped.rows.First().record=="3499"&&
                  capped.rows.Last().record=="300","keep newest rows with a gap warning");
+            Check(capped.retry.prior==2600&&capped.retry.included==2300,"row cap counts overlap once");
             Check(Outbox.Combine(Sample(3498,2),capped).gap,"preserve gap until receipt");
             var large=Sample(0,2900);
             foreach(var row in large.rows) row.detail=row.account=row.source=new String('\u754c',384);
             var bounded=Outbox.Combine(large,null);
             Check(bounded.gap&&bounded.rows.Count>0&&bounded.rows.Count<2900&&Lan.Encode(bounded).Length<=Lan.Max,
                 "UTF-8 byte cap");
+            var fromLarge=Outbox.Combine(Sample(0,0),large);
+            Check(fromLarge.gap&&fromLarge.retry.included==fromLarge.rows.Count&&
+                fromLarge.retry.prior==2900&&Lan.Encode(fromLarge).Length<=Lan.Max,"byte cap includes counters");
             var pending=Sample(0,Outbox.Capacity);
             result=fresh.Transfer(pending,CancellationToken.None,(a,b,c)=>{throw new IOException();});
             Check(fresh.Pending().rows.Count==Outbox.Capacity,"full queue round trip");
+            Check(fresh.Pending().retry.prior==0&&fresh.Pending().retry.included==0,"checks-only retry");
+            Console.WriteLine("Queue counters verified for overlap, empty scans and both capacity limits.");
             var bad=File.ReadAllBytes(Path.Combine(root,"queue"));bad[bad.Length/2]^=1;
             File.WriteAllBytes(Path.Combine(root,"queue"),bad);
             bool rejected=false;

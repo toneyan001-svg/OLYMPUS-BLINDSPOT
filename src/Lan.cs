@@ -134,6 +134,10 @@ namespace Olympus {
             var latest=DateTime.UtcNow.AddMinutes(5);
             if(!Label(label)||s==null||!ValidTime(s.at,latest,ref issue)||s.rows==null||s.rows.Count>3262||
                 s.checks==null||s.checks.Count!=Collector.Queries.Length)throw new InvalidDataException();
+            var retry=s.retry;
+            if(retry!=null&&(retry.prior<0||retry.prior>RetryInfo.Capacity||retry.included<0||
+                retry.included>retry.prior||retry.included>s.rows.Count||
+                (retry.included<retry.prior&&!s.gap)))throw new InvalidDataException();
             s.host=label;
             var required=new HashSet<Collector.Query>(Collector.Queries);
             foreach(var c in s.checks) {
