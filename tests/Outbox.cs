@@ -49,6 +49,27 @@ static class OutboxTest {
             catch(InvalidDataException){refused=true;}
             Check(refused,"inconsistent audit rejected");
         }
+        foreach(var change in new Action<Snapshot,string>[] {
+            (s,v)=>s.at=v,(s,v)=>s.checks[0].oldest=v,(s,v)=>s.rows[0].time=v
+        }) {
+            foreach(var future in new[]{true,false}) {
+                var invalid=Lan.Decode<Snapshot>(Lan.Encode(source));
+                change(invalid,future?DateTime.UtcNow.AddMinutes(10).ToString("o"):"not UTC");
+                Refusal reason=Refusal.None;
+                try {Lan.Validate(invalid,"PC-01",out reason); throw new Exception("Invalid timestamp accepted");}
+                catch(InvalidDataException) {
+                    Check(reason==(future?Refusal.FutureTime:Refusal.InvalidAudit),"clock vs format refusal");
+                }
+            }
+        }
+        for(int i=-1;i<=255;i++) {
+            try {Lan.CheckReceipt(i);Check(i==2,"unrecognized receipt accepted");}
+            catch(DeliveryException ex) {
+                Check(i!=2&&ex.Stage==DeliveryStage.Confirmation,"failed receipt");
+                Check(ex.Reason==(i>=3&&i<=5?(Refusal)i:Refusal.None),"receipt reason");
+            }
+        }
+        Console.WriteLine("Verified all reply bytes and EOF. Only 2 is success.");
         Console.WriteLine("Audit contract: order-independent checks, duplicate sources, counts, event kinds and future times verified.");
     }
     static void ReceiptHistoryTest(LocalStore dir,string root) {

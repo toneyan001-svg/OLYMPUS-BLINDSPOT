@@ -16,9 +16,9 @@ static class TeamTest {
         catch(Exception) { return; }
         throw new Exception("Unexpected success");
     }
-    static void ExpectStage(DeliveryStage stage,Action upload) {
+    static void ExpectStage(DeliveryStage stage,Action upload,Refusal reason=Refusal.None) {
         try {upload();}
-        catch(DeliveryException error) {Check(error.Stage==stage);return;}
+        catch(DeliveryException error) {Check(error.Stage==stage&&error.Reason==reason);return;}
         throw new Exception("Expected delivery to stop at "+stage);
     }
     internal static Snapshot Sample(Snapshot example) {
@@ -86,7 +86,7 @@ static class TeamTest {
                 hub.Start(loop,0);
                 var refused=pending.Transfer(sample,token,(a,b,c)=>Lan.UploadTo(loop,hub.ActivePort,a,b,c));
                 Check(declined==1&&!refused.delivered&&pending.Pending().rows.Count==1);
-                Check(refused.problem==DeliveryStage.Confirmation&&pending.Last()=="");
+                Check(refused.problem==DeliveryStage.Confirmation&&refused.reason==Refusal.NotApplied&&pending.Last()=="");
             }
             Console.WriteLine("Receiver refusal preserves the retry queue.");
             // A changed LAN address must not let a new receiver obtain an audit.
@@ -118,7 +118,11 @@ static class TeamTest {
                 hub.Start(loop,0);
                 var malformed=Lan.Decode<Snapshot>(Lan.Encode(sample));
                 malformed.checks[0]=malformed.checks[1];
-                ExpectStage(DeliveryStage.Confirmation,()=>Lan.UploadTo(loop,hub.ActivePort,cards[3],malformed,token));
+                ExpectStage(DeliveryStage.Confirmation,()=>Lan.UploadTo(loop,hub.ActivePort,cards[3],malformed,token),Refusal.InvalidAudit);
+                var ahead=Lan.Decode<Snapshot>(Lan.Encode(sample));
+                ahead.at=DateTime.UtcNow.AddMinutes(15).ToString("o");
+                ExpectStage(DeliveryStage.Confirmation,()=>Lan.UploadTo(loop,hub.ActivePort,cards[4],ahead,token),Refusal.FutureTime);
+                Console.WriteLine("Pinned receiver distinguishes invalid audits from future timestamps.");
                 Check(!staged.Task.IsCompleted);
                 var enrolled=hub.StillEnrolled(cards[2].label);
                 var originalBinding=hub.ReceiptBinding(cards[2].label);

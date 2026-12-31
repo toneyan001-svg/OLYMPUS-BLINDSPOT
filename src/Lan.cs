@@ -43,9 +43,15 @@ namespace Olympus {
     // Tell the user which step stopped without surfacing payloads, credentials,
     // peer messages or local file paths from an exception.
     internal enum DeliveryStage { Unknown, Connect, Trust, Admission, Confirmation }
+    // Wire v1 still uses 1 for admission and 2 as the only positive receipt.
+    // Old senders treat the new negative replies exactly like a lost receipt.
+    internal enum Refusal:byte { None=0, InvalidAudit=3, FutureTime=4, NotApplied=5 }
     internal sealed class DeliveryException:IOException {
         internal readonly DeliveryStage Stage;
-        internal DeliveryException(DeliveryStage stage):base("Delivery interrupted") { Stage=stage; }
+        internal readonly Refusal Reason;
+        internal DeliveryException(DeliveryStage stage,Refusal reason=Refusal.None):base("Delivery interrupted") {
+            Stage=stage;Reason=reason;
+        }
     }
 
     internal static class Lan {
@@ -109,16 +115,24 @@ namespace Olympus {
             if(!Hex(key)) throw new InvalidDataException();
             return KeyHash(key);
         }
-        static bool ValidTime(string text, DateTime now) {
+        static readonly string[] UtcFormats={"yyyy-MM-ddTHH:mm:ss.fff'Z'","yyyy-MM-ddTHH:mm:ss.fffffff'Z'"};
+        static bool ValidTime(string text,DateTime latest,ref Refusal issue) {
             DateTime time;
-            return text!=null && DateTime.TryParseExact(text,new[]{"yyyy-MM-ddTHH:mm:ss.fff'Z'","yyyy-MM-ddTHH:mm:ss.fffffff'Z'"},
-                CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time)
-                && time<=now.AddMinutes(5);
+            if(!DateTime.TryParseExact(text,UtcFormats,CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time))return false;
+            if(time<=latest)return true;
+            issue=Refusal.FutureTime;
+            return false;
         }
         // The authorized slot determines the name. A client cannot choose another device's name.
         internal static Snapshot Validate(Snapshot s,string label) {
-            var now=DateTime.UtcNow;
-            if(!Label(label)||s==null||!ValidTime(s.at,now)||s.rows==null||s.rows.Count>3262||
+            Refusal issue;
+            return Validate(s,label,out issue);
+        }
+        internal static Snapshot Validate(Snapshot s,string label,out Refusal issue) {
+            issue=Refusal.InvalidAudit;
+            var latest=DateTime.UtcNow.AddMinutes(5);
+            if(!Label(label)||s==null||!ValidTime(s.at,latest,ref issue)||s.rows==null||s.rows.Count>3262||
                 s.checks==null||s.checks.Count!=Collector.Queries.Length)throw new InvalidDataException();
             s.host=label;
             var required=new HashSet<Collector.Query>(Collector.Queries);
@@ -126,10 +140,10 @@ namespace Olympus {
                 if(c==null||!required.Remove(Collector.Queries.FirstOrDefault(q=>q.Group==c.group&&q.Channel==c.channel))||
                     !new[]{"ok","limited","missing","denied","error"}.Contains(c.status)||
                     c.count<0||c.skipped<0||c.count>Collector.Cap||c.skipped>Collector.Cap-c.count||
-                    (c.oldest!=""&&!ValidTime(c.oldest,now))) throw new InvalidDataException();
+                    (c.oldest!=""&&!ValidTime(c.oldest,latest,ref issue))) throw new InvalidDataException();
             }
             foreach(var r in s.rows) {
-                if(r==null||!Collector.Queries.Any(q=>q.Accepts(r))||!ValidTime(r.time,now)||
+                if(r==null||!Collector.Queries.Any(q=>q.Accepts(r))||!ValidTime(r.time,latest,ref issue)||
                     new[]{r.channel,r.account,r.source,r.dest,r.record,r.detail}.Any(v=>v==null||v.Length>384))
                     throw new InvalidDataException();
                 // The three optional fields were absent in earlier v1 queues.
@@ -140,7 +154,19 @@ namespace Olympus {
                     (r.outboundTcp&&r.code!=3))throw new InvalidDataException();
                 r.host=label;
             }
+            issue=Refusal.None;
             return s;
+        }
+        internal static void CheckReceipt(int code) {
+            if(code==2)return;
+            // A closed socket, unknown reply or admission byte is never success.
+            switch(code) {
+                case (int)Refusal.InvalidAudit:
+                case (int)Refusal.FutureTime:
+                case (int)Refusal.NotApplied:
+                    throw new DeliveryException(DeliveryStage.Confirmation,(Refusal)code);
+                default:throw new DeliveryException(DeliveryStage.Confirmation);
+            }
         }
         internal static void Upload(Invitation invite,Snapshot s,CancellationToken token) {
             UploadTo(invite.Validate(),Port,invite,s,token);
@@ -172,9 +198,12 @@ namespace Olympus {
                         stage=DeliveryStage.Confirmation;
                         tls.Write(BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length)),0,4);
                         tls.Write(data,0,data.Length);
-                        if(tls.ReadByte()!=2)throw new InvalidDataException();
+                        CheckReceipt(tls.ReadByte());
                     }
                 }
+            } catch(DeliveryException) {
+                token.ThrowIfCancellationRequested();
+                throw;
             } catch(Exception) {
                 token.ThrowIfCancellationRequested();
                 throw new DeliveryException(stage);
@@ -298,7 +327,14 @@ namespace Olympus {
                             accepted[hash]=now;
                         }
                         tls.WriteByte(1);
-                        var snap=Lan.Validate(Lan.Decode<Snapshot>(Lan.Frame(tls)),member.label);
+                        var body=Lan.Frame(tls);
+                        Snapshot snap;
+                        var issue=Refusal.InvalidAudit;
+                        try {snap=Lan.Validate(Lan.Decode<Snapshot>(body),member.label,out issue);}
+                        catch(InvalidDataException) {tls.WriteByte((byte)issue);return;}
+                        catch(System.Runtime.Serialization.SerializationException) {
+                            tls.WriteByte((byte)Refusal.InvalidAudit);return;
+                        }
                         var receipt=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                         using(var deadline=new Timer(_=>receipt.TrySetResult(false),null,11000,Timeout.Infinite))
                         using(stopped.Token.Register(()=>receipt.TrySetResult(false))) {
@@ -307,11 +343,11 @@ namespace Olympus {
                                 // The callback posts to the UI without waiting for it.
                                 receive(snap,receipt);
                             }
-                            if(!await receipt.Task.ConfigureAwait(false))return;
+                            bool applied=await receipt.Task.ConfigureAwait(false);
                             lock(gate) {
                                 if(stopped.IsCancellationRequested||!members.Contains(member))return;
                             }
-                            tls.WriteByte(2);
+                            tls.WriteByte(applied?(byte)2:(byte)Refusal.NotApplied);
                         }
                     }
                 } catch(Exception) { /* A malformed or interrupted connection affects this peer only. */ }

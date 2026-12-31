@@ -18,6 +18,7 @@ namespace Olympus {
 
     internal sealed class DeliveryResult {
         internal DeliveryStage problem;
+        internal Refusal reason;
         internal string at;
         internal bool delivered;
         internal int count;
@@ -102,7 +103,7 @@ namespace Olympus {
             try {
                 send(pairing,batch,token);
             } catch(OperationCanceledException) { throw; }
-            catch(DeliveryException e) {result.problem=e.Stage;return result;}
+            catch(DeliveryException e) {result.problem=e.Stage;result.reason=e.Reason;return result;}
             catch(Exception) { return result; }
             result.at=DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
             store.Write("agent-last",Lan.Encode(new LastDelivery{at=result.at,keyHash=state.keyHash}));

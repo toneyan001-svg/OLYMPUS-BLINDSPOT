@@ -79,7 +79,7 @@ namespace Olympus {
             using(var locked=File.Open(Path.Combine(root,"history"),FileMode.Open,FileAccess.Read,FileShare.None)) {
                 var refused=await Task.Run(()=>agent(cards[1]).Transfer(sample,token,
                     (a,b,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,b,c)));
-                if(refused.delivered||refused.problem!=DeliveryStage.Confirmation||
+                if(refused.delivered||refused.problem!=DeliveryStage.Confirmation||refused.reason!=Refusal.NotApplied||
                     agent(cards[1]).Pending()==null||seen.ContainsKey(cards[1].label))return false;
             }
             if(await view.CoreWebView2.ExecuteScriptAsync("historyProblem")!="true")return false;

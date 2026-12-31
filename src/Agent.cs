@@ -24,6 +24,7 @@ namespace Olympus {
         CancellationTokenSource running;
         bool busy,closing,closeRequested,gap,hasQueue,recovery;
         DeliveryStage problem;
+        Refusal reason;
         string status="idle",last="";
         int count,queued;
         [STAThread]
@@ -123,6 +124,18 @@ namespace Olympus {
             gap=pending!=null&&pending.gap;
         }
         string RetryHint() {
+            if(reason==Refusal.FutureTime)return T(
+                "Время отчёта или события опережает часы главного ПК более чем на 5 минут. Проверьте часы обоих ПК. Очередь сохранена.",
+                "An audit timestamp is over 5 minutes ahead of the receiver. Check both clocks. The queue is retained.",
+                "Գրանցման ժամը ավելի քան 5 րոպե առաջ է ընդունիչից։ Ստուգեք երկու ժամացույցները։ Հերթը պահպանված է։");
+            if(reason==Refusal.InvalidAudit)return T(
+                "Главный ПК отклонил формат отчёта. Проверьте версии обеих программ. Сохраните очередь.",
+                "The receiver rejected the audit format. Check both app versions. Keep the queue.",
+                "Ընդունիչը մերժել է հաշվետվության ձևաչափը։ Ստուգեք երկու ծրագրերի տարբերակները։ Պահպանեք հերթը։");
+            if(reason==Refusal.NotApplied)return T(
+                "Главный ПК не подтвердил обработку. Проверьте его окно, доступ к истории и свободное место. Очередь сохранена.",
+                "The receiver could not finish processing. Check its window, history access and free space. The queue is retained.",
+                "Ընդունիչը չի ավարտել մշակումը։ Ստուգեք պատուհանը, պատմության հասանելիությունն ու ազատ տարածքը։ Հերթը պահպանված է։");
             switch(problem) {
                 case DeliveryStage.Connect:
                     return T("Проверьте IP главного ПК, включён ли приём и доступен ли TCP 47731.",
@@ -255,7 +268,7 @@ namespace Olympus {
                 var result=await Task.Run(()=>new Outbox(store,invite).Transfer(Collector.Scan(1),token,Lan.Upload));
                 count=result.count;gap=result.gap;
                 hasQueue=!result.delivered;queued=hasQueue?result.count:0;
-                problem=result.problem;
+                problem=result.problem;reason=result.reason;
                 if(result.delivered){last=result.at;recovery=false;}
                 if(!token.IsCancellationRequested)status=result.delivered?"sent":"retry";
             } catch(Exception) {
