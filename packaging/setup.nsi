@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 !include "MUI2.nsh"
 Name "BLINDSPOT"
 OutFile "..\build\BlindSpot-0.2.0-Setup.exe"
@@ -24,6 +24,47 @@ VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
 !insertmacro MUI_LANGUAGE "Armenian"
 !include "x64.nsh"
 
+; A per-user console and agent can both be in the tray. Each holds its
+; profile lease with FileShare.None for the lifetime of the process.
+Var receiverGuard
+Var senderGuard
+LangString CloseFirst ${LANG_ENGLISH} "Close BLINDSPOT and BLINDSPOT Agent, including tray windows. Check access to your local profile, then try again. No program files have changed."
+LangString CloseFirst ${LANG_RUSSIAN} "Закройте BLINDSPOT и BLINDSPOT Agent, в том числе в трее. Проверьте доступ к локальному профилю и повторите попытку. Файлы программы не изменены."
+LangString CloseFirst ${LANG_ARMENIAN} "Փակեք BLINDSPOT-ը և BLINDSPOT Agent-ը, այդ թվում՝ ծանուցումների գոտում։ Ստուգեք տեղային պրոֆիլի հասանելիությունը և կրկին փորձեք։ Ծրագրի ֆայլերը չեն փոխվել։"
+
+!macro CheckProfile
+  StrCpy $receiverGuard ""
+  StrCpy $senderGuard ""
+  ; Open existing leases read-only. A stale empty file from a clean exit
+  ; should never prevent a repair. Do not open any private audit data.
+  ${If} ${FileExists} "$LOCALAPPDATA\OlympusBlindSpot\Private\receiver.lock"
+    ClearErrors
+    FileOpen $receiverGuard "$LOCALAPPDATA\OlympusBlindSpot\Private\receiver.lock" r
+    IfErrors profileInUse
+  ${EndIf}
+  ${If} ${FileExists} "$LOCALAPPDATA\OlympusBlindSpot\Private\sender.lock"
+    ClearErrors
+    FileOpen $senderGuard "$LOCALAPPDATA\OlympusBlindSpot\Private\sender.lock" r
+    IfErrors profileInUse
+  ${EndIf}
+  Goto profileReady
+  profileInUse:
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(CloseFirst)" /SD IDOK
+    SetErrorLevel 3
+    Quit
+  profileReady:
+!macroend
+
+!macro ReleaseProfile
+  ${If} $receiverGuard != ""
+    FileClose $receiverGuard
+  ${EndIf}
+  ${If} $senderGuard != ""
+    FileClose $senderGuard
+  ${EndIf}
+!macroend
+
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Windows x64 required."
@@ -34,6 +75,7 @@ FunctionEnd
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OlympusBlindSpot"
 Section
   SetShellVarContext current
+  !insertmacro CheckProfile
   SetOutPath "$INSTDIR"
   ReadRegStr $0 HKCU "${KEY}" "DisplayVersion"
   ${If} $0 == "0.1.0"
@@ -62,9 +104,11 @@ Section
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+  !insertmacro ReleaseProfile
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current
+  !insertmacro CheckProfile
   Delete "$SMPROGRAMS\BLINDSPOT.lnk"
   Delete "$DESKTOP\BLINDSPOT.lnk"
   Delete "$INSTDIR\BlindSpot.exe"
@@ -81,4 +125,5 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${KEY}"
+  !insertmacro ReleaseProfile
 SectionEnd

@@ -20,6 +20,8 @@ For workstations only, download **BlindSpotAgent-0.2.0-Windows-x64** from the sa
 5. **Attack Replay** moves through records in UTC. Connection rows show observations, not proof of lateral movement or theft. The simulation is isolated from live records. **Viewer.html** works offline as a demo and JSON viewer only.
 6. In **Reports**, save a JSON snapshot on each PC. Select all snapshots together in **Import JSON** on the administrator PC. Host names must be unique across PCs. Same-name snapshots merge, using the most recent checks. Save HTML for the filtered timeline or print a summary to PDF. The print view is limited to 12 leads and 40 rows. Use HTML for the full filtered list.
 
+Before repair, update or removal, close both BLINDSPOT and the agent, including their tray windows. Setup checks this Windows user’s existing profile locks before changing program files. A busy or inaccessible lock stops silent setup with exit code 3. A closed app can be repaired even when an empty lock file remains. The uninstaller leaves the local profile, enrollment, queue and any saved history in place. Revoke invitations and manage retained data separately before retiring a PC.
+
 ## Share a report
 
 In **Reports**, choose the audience before saving. Both HTML formats open offline. The saved files are unencrypted.
