@@ -28,6 +28,64 @@ static class TeamTest {
         sample.rows.Add(new Row{kind="remote",channel="Security",time=sample.at,host="spoof",record="12",code=4624});
         return sample;
     }
+    // Stop at a real TLS receipt boundary. No sleeps or clock overrides:
+    // the receiver has parsed the whole frame but the UI has not confirmed it.
+    static void Interruptions(LocalStore dir,string root,Invitation card,Snapshot sample) {
+        var profile=Path.Combine(root,"interrupted");
+        Func<Outbox> reopen=()=>new Outbox(new LocalStore(profile),card);
+        foreach(string mode in new[]{"sender","receiver","deadline"}) {
+            var staged=new TaskCompletionSource<TaskCompletionSource<bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using(var stop=new CancellationTokenSource()) {
+                var hub=new Hub(dir,(s,reply)=>staged.TrySetResult(reply));
+                Task<DeliveryResult> flight;
+                try {
+                    hub.Start(IPAddress.Loopback,0);
+                    int port=hub.ActivePort;
+                    flight=Task.Factory.StartNew(()=>{
+                        try {
+                            return reopen().Transfer(sample,stop.Token,
+                                (a,b,c)=>Lan.UploadTo(IPAddress.Loopback,port,a,b,c));
+                        } catch(OperationCanceledException) {
+                            if(!stop.IsCancellationRequested)throw;
+                            return null;
+                        }
+                    },CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+                    Check(staged.Task.Wait(TimeSpan.FromSeconds(8)));
+                    Check(!flight.IsCompleted&&reopen().Pending().rows.Count==1);
+                    if(mode=="sender") {
+                        stop.Cancel();
+                        Check(flight.Wait(TimeSpan.FromSeconds(6))&&flight.Result==null);
+                        // A late success cannot retroactively empty this queue.
+                        Check(staged.Task.Result.TrySetResult(true));
+                    }
+                    if(mode=="deadline") {
+                        Check(flight.Wait(TimeSpan.FromSeconds(17)));
+                        Check(flight.Result!=null&&!flight.Result.delivered&&
+                            flight.Result.problem==DeliveryStage.Confirmation&&flight.Result.reason==Refusal.NotApplied);
+                    }
+                } finally {hub.Dispose();}
+                if(mode=="receiver") {
+                    Check(flight.Wait(TimeSpan.FromSeconds(6)));
+                    Check(flight.Result!=null&&!flight.Result.delivered&&flight.Result.problem==DeliveryStage.Confirmation);
+                }
+                if(mode!="sender")Check(staged.Task.Result.Task.IsCompleted&&!staged.Task.Result.Task.Result);
+                Check(reopen().Last()==""&&reopen().Pending().rows.Count==1);
+                Console.WriteLine("In-flight "+mode+" interruption preserved the protected queue.");
+            }
+        }
+        Snapshot applied=null;
+        using(var hub=new Hub(dir,(s,reply)=>{applied=s;reply.TrySetResult(true);})) {
+            hub.Start(IPAddress.Loopback,0);
+            var delta=Lan.Decode<Snapshot>(Lan.Encode(sample));
+            delta.rows[0].record="14";
+            var sent=reopen().Transfer(delta,CancellationToken.None,
+                (a,b,c)=>Lan.UploadTo(IPAddress.Loopback,hub.ActivePort,a,b,c));
+            Check(sent.delivered&&reopen().Last()==sent.at&&reopen().Pending()==null);
+            Check(applied!=null&&applied.host==card.label&&applied.retry.prior==1&&applied.retry.included==1&&
+                applied.rows.Select(r=>r.record).OrderBy(x=>x).SequenceEqual(new[]{"12","14"}));
+        }
+        Console.WriteLine("Recovery after cancellation, disconnect and receipt deadline verified.");
+    }
     internal static void Run(Snapshot example) {
         string root=Path.Combine(Path.GetTempPath(),"Olympus-"+Guid.NewGuid().ToString("N"));
         var dir=new LocalStore(root);
@@ -139,6 +197,7 @@ static class TeamTest {
                 Check(flight.Wait(TimeSpan.FromSeconds(8)));
             }
             Console.WriteLine("Invalid coverage and late receipt after same-label re-enrollment rejected.");
+            Interruptions(dir,root,cards[5],sample);
         } finally {
             if(Directory.Exists(root))Directory.Delete(root,true);
         }
