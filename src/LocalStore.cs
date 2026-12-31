@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -50,6 +52,63 @@ namespace Olympus {
         internal void Delete(string name) {
             string file=Path.Combine(root,name);
             try {File.Delete(file);} catch(DirectoryNotFoundException) {}
+        }
+    }
+
+    // A timestamp is historical evidence only. It cannot make a device live.
+    // Never write a timestamp until the UI accepted the rows, the history was
+    // saved and the receiver completed its acknowledgement successfully.
+    internal sealed class ReceiptHistory {
+        const string FileName="receiver-times";
+        readonly LocalStore store;
+        Dictionary<string,string> stamps=new Dictionary<string,string>();
+        bool dirty,unreadable;
+        internal bool Failed {get;private set;}
+        internal ReceiptHistory(LocalStore store) {this.store=store;}
+
+        internal void Load() {
+            try {
+                var bytes=store.Read(FileName);
+                var saved=bytes==null?new Dictionary<string,string>():Lan.Decode<Dictionary<string,string>>(bytes);
+                if(saved==null)throw new InvalidDataException();
+                foreach(var pair in saved) {
+                    DateTime parsed;
+                    if(!Lan.Hex(pair.Key)||!DateTime.TryParseExact(pair.Value,"o",CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind,out parsed)||parsed.Kind!=DateTimeKind.Utc)throw new InvalidDataException();
+                }
+                stamps=saved;
+                dirty=unreadable=Failed=false;
+            } catch(Exception) {
+                // This cache is optional. Do not overwrite it or obstruct
+                // delivery of audit records if it cannot be decrypted.
+                stamps.Clear();
+                dirty=false;unreadable=Failed=true;
+            }
+        }
+        internal string Previous(string binding) {
+            string at;
+            return stamps.TryGetValue(binding,out at)?at:"";
+        }
+        internal void Confirm(string binding,string at) {
+            if(unreadable)return;
+            stamps[binding]=at;
+            dirty=true;
+        }
+        internal void Remove(string binding) {
+            if(stamps.Remove(binding))dirty=true;
+        }
+        internal void Save() {
+            if(!dirty||unreadable)return;
+            try {
+                if(stamps.Count==0)store.Delete(FileName);
+                else store.Write(FileName,Lan.Encode(stamps));
+                dirty=Failed=false;
+            } catch(Exception) { Failed=true; }
+        }
+        internal void Forget() {
+            store.Delete(FileName);
+            stamps.Clear();
+            dirty=unreadable=Failed=false;
         }
     }
 }

@@ -45,14 +45,17 @@ function agentPanel(){
   const list=team.devices.map(device=>{
     const status=agentStatus(device),name=esc(device.label);
     counts[status]++;
-    return '<tr><td><button class="flat" data-peer="'+name+'">'+name+'</button></td><td><span class="chip '+(status==='online'?'good':status==='stale'?'bad':'')+'">'+t(status)+'</span></td><td>'+stamp(device.last)+'</td><td>'+auditStatus(device)+'</td><td><button data-remove="'+name+'">'+t('revoke')+'</button></td></tr>';
+    const historyOnly=!device.last&&device.previous&&team.keep;
+    const received=historyOnly?esc(stamp(device.previous))+'<small class="saved-receipt">'+t('priorReceipt')+'</small>':esc(stamp(device.last));
+    return '<tr><td><button class="flat" data-peer="'+name+'">'+name+'</button></td><td><span class="chip '+(status==='online'?'good':status==='stale'?'bad':'')+'">'+t(status)+'</span></td><td>'+received+'</td><td>'+auditStatus(device)+'</td><td><button data-remove="'+name+'">'+t('revoke')+'</button></td></tr>';
   }).join('');
   const overview='<div class="agent-summary row">'+['online','stale','waiting'].map(k=>
     '<span class="'+(k==='online'?'mint':k==='stale'&&counts.stale?'red':'muted')+'">'+t(k)+' <b>'+counts[k]+'</b></span>').join('')+'</div>';
   const devices=active?'<div class="panel">'+head(t('agents')+' · '+team.devices.length,'TCP 47731')+(list?overview+'<table class="agent-list"><thead><tr><th>'+t('teamLabel')+'</th><th>'+t('status')+'</th><th>'+t('lastSeen')+' UTC</th><th>'+t('lastBatch')+'</th><th></th></tr></thead><tbody>'+list+'</tbody></table><p class="muted pad">'+t('agentNote')+'</p>':emptyView('noPeers'))+'</div>':'';
   const warning=historyProblem?'<p class="amber">'+t(team.blocked?'historyBlocked':'historyFailure')+'</p>'+
     (team.blocked?'':btn('retryHistory',t('retryHistory'))):'';
-  const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+warning+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
+  const receiptWarning=team.timesFailed?'<p class="amber">'+t('receiptWarning')+'</p>':'';
+  const history='<div class="panel pad stack"><div class="row spread"><h2>'+t('history')+'</h2><span class="chip '+(team.keep?'good':'')+'">'+t(team.keep?'savedOn':'localOnly')+'</span></div><p class="muted">'+t('keepText')+'</p>'+warning+receiptWarning+btn(team.keep?'forget':'remember',t(team.keep?'forget':'remember'))+'</div>';
   return first+(team.devices.length?devices+invite:invite+devices)+history;
 }
 function persist(receipt){

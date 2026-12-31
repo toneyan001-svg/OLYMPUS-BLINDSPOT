@@ -170,6 +170,14 @@ with sync_playwright() as p:
         assert page.evaluate("document.querySelector('.agent-list').textContent.includes(t('auditDelay'))")
         assert page.evaluate("Array.from(document.querySelectorAll('aside, nav button')).every(el=>el.scrollWidth<=el.clientWidth+1)")
     page.set_viewport_size({'width':1350,'height':840})
+    page.evaluate("""receive({data:{...teamState,keep:true,timesFailed:true,
+        devices:[{label:'PC-42',last:'',previous:new Date().toISOString()}]}})""")
+    assert el('.agent-summary b').all_inner_texts()==['0','0','1']
+    assert el('.saved-receipt').inner_text()==page.evaluate("t('priorReceipt')")
+    assert page.evaluate("document.querySelector('#content').textContent.includes(t('receiptWarning'))")
+    assert el('[data-audit]').count()==0
+    page.evaluate("receive({data:teamState})")
+    assert el('.saved-receipt').count()==0
     el('[data-audit="PC-42"]').click()
     assert el('#host').input_value()=='PC-42' and el('#content tbody tr').count()==10
     el('nav [data-action=agents]').click()

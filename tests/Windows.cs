@@ -65,6 +65,9 @@ namespace Olympus {
             if(visible!="true" || !restored.Contains("SYNTH-01") || restored.Contains(invitation.key) ||
                 !seen.ContainsKey("SYNTH-01") || stats["SYNTH-01"].rows!=1 ||
                 stats["SYNTH-01"].empty!=10 || stats["SYNTH-01"].gap)return false;
+            var fresh=new ReceiptHistory(new LocalStore(root));fresh.Load();
+            var last=seen[invitation.label];
+            if(fresh.Failed||fresh.Previous(hub.ReceiptBinding(invitation.label))!=last)return false;
             Console.WriteLine("TLS to WebView2 and DPAPI before acknowledgement verified.");
             var cards=new[]{invitation}.Concat(Enumerable.Range(2,9).Select(i=>
                 hub.Invite("SYNTH-"+i.ToString("00"),"192.168.0.10"))).ToArray();
@@ -86,6 +89,12 @@ namespace Olympus {
             StartReceiver(IPAddress.Loopback,0);
             TeamState();
             port=hub.ActivePort;
+            var prior=await view.CoreWebView2.ExecuteScriptAsync(
+                "team.devices.every(d=>agentStatus(d)==='waiting'&&!d.last&&!d.audit) && "+
+                "team.devices.filter(d=>d.previous).length===1 && team.devices.find(d=>d.label==='SYNTH-01').previous==='"+last+"'");
+            if(prior!="true"||seen.Count!=0||stats.Count!=0)return false;
+            if(confirmed.Previous(hub.ReceiptBinding(cards[1].label))!="")return false;
+            Console.WriteLine("Listener restart shows only the saved receipt, never a live state or a refused upload.");
             // Ten separately bound queues reconnect together, including both
             // an already confirmed duplicate and the failed disk checkpoint.
             var reconnect=Lan.Decode<Snapshot>(Lan.Encode(sample));
@@ -142,6 +151,18 @@ namespace Olympus {
                 if(complete!="true")return false;
                 var history=new LocalStore(root).Read("history");
                 if(!Encoding.UTF8.GetString(history).Contains("Թեստ-"+new String('界',290)+"-пример.exe"))return false;
+                var retired=hub.ReceiptBinding(cards[0].label);
+                TeamRequest("team:remove:"+cards[0].label);
+                var next=hub.Invite(cards[0].label,"192.168.0.10");
+                TeamState();
+                fresh.Load();
+                if(fresh.Previous(retired)!=""||fresh.Previous(hub.ReceiptBinding(next.label))!=""||
+                    fresh.Previous(hub.ReceiptBinding(cards[1].label))=="")return false;
+                if(await view.CoreWebView2.ExecuteScriptAsync(
+                    "team.devices.some(d=>d.label==='SYNTH-01'&&!d.previous&&!d.last&&!d.audit&&agentStatus(d)==='waiting')")!="true")return false;
+                TeamRequest("team:forget");
+                if(privateStore.Read("receiver-times")!=null||privateStore.Read("history")!=null)return false;
+                Console.WriteLine("Revocation, recycled label isolation and opt-out cleanup verified.");
                 Console.WriteLine("Tray burst verified: ten processes, 2510 rows, elapsed ms {0}, checkpoint bytes {1}.",
                     clock.ElapsedMilliseconds,history.Length);
                 return true;

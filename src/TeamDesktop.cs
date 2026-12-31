@@ -36,13 +36,19 @@ namespace Olympus {
         Hub hub;
         string address="";
         Receipts receipts;
+        ReceiptHistory confirmed;
         bool stateDirty;
         bool closing;
 
         void SetupTeam() {
+            confirmed=new ReceiptHistory(privateStore);
             receipts=new Receipts(
                 payload=>privateStore.Write("history",Encoding.UTF8.GetBytes(payload)),
-                label=>{seen[label]=DateTime.UtcNow.ToString("o");stateDirty=true;});
+                label=>{
+                    string at=DateTime.UtcNow.ToString("o",System.Globalization.CultureInfo.InvariantCulture);
+                    seen[label]=at;stateDirty=true;
+                    if(receipts.Enabled&&hub!=null)confirmed.Confirm(hub.ReceiptBinding(label),at);
+                });
             tray.Icon=Icon;
             tray.Text="BLINDSPOT";
             tray.Click+=(s,e)=>{Show();WindowState=FormWindowState.Normal;Activate();tray.Visible=false;};
@@ -70,9 +76,18 @@ namespace Olympus {
             commitTimer.Interval=delay;
             commitTimer.Start();
         }
+        bool FlushHistory() {
+            if(!receipts.Flush())return false;
+            if(receipts.Enabled&&!receipts.Blocked) {
+                var failed=confirmed.Failed;
+                confirmed.Save();
+                if(failed!=confirmed.Failed)stateDirty=true;
+            }
+            return true;
+        }
         void CommitHistory() {
             commitTimer.Stop();
-            if(!receipts.Flush()) {
+            if(!FlushHistory()) {
                 if(!closing)Send(new{type="historyFailure"});
                 else MessageBox.Show("Could not save history / Не удалось сохранить историю",Title);
             } else if(!closing&&stateDirty) TeamState();
@@ -103,6 +118,7 @@ namespace Olympus {
             addressTimer.Stop();
             batchTimer.Stop();batch.Clear();chars=0;
             receipts.Cancel(null);
+            seen.Clear();stats.Clear();
             var old=hub;
             hub=null;address="";
             if(old!=null)old.Dispose();
@@ -115,9 +131,11 @@ namespace Olympus {
             stateDirty=false;
             previousIPs=addresses??LocalAddresses();
             Send(new{type="team",address,ips=previousIPs,keep=receipts.Enabled,blocked=receipts.Blocked,
-                pin=hub==null?"":hub.Pin,
+                pin=hub==null?"":hub.Pin,timesFailed=receipts.Enabled&&confirmed.Failed,
                 devices=hub==null?new object[0]:hub.Labels.Select(label=>(object)new {
                     label,last=seen.ContainsKey(label)?seen[label]:"",
+                    previous=receipts.Enabled&&!receipts.Blocked&&!seen.ContainsKey(label)?
+                        confirmed.Previous(hub.ReceiptBinding(label)):"",
                     audit=stats.ContainsKey(label)?stats[label]:null
                 }).ToArray()});
         }
@@ -188,6 +206,7 @@ namespace Olympus {
                         var bytes=privateStore.Read("history");
                         if(bytes!=null) {
                             receipts.Configure(true);
+                            confirmed.Load();
                             Send(new{type="restore",payload=Encoding.UTF8.GetString(bytes)});
                         }
                     } catch {receipts.Configure(true);receipts.Block();Send(new{type="historyFailure"});}
@@ -195,9 +214,10 @@ namespace Olympus {
                     receipts.Block();Send(new{type="historyFailure"});
                 } else if(request=="team:remember")receipts.Configure(true);
                 else if(request=="team:retry") {
-                    if(!receipts.Blocked&&receipts.Flush())Send(new{type="historyResumed"});
+                    if(!receipts.Blocked&&FlushHistory())Send(new{type="historyResumed"});
                     else Send(new{type="historyFailure"});
                 } else if(request=="team:forget") {
+                    confirmed.Forget();
                     privateStore.Delete("history");
                     receipts.Configure(false);commitTimer.Stop();
                 } else if(request=="team:hide") {
@@ -206,7 +226,10 @@ namespace Olympus {
                 else if(request.StartsWith("team:on:",StringComparison.Ordinal))Listen(request.Substring(8));
                 else if(request.StartsWith("team:add:",StringComparison.Ordinal))WriteCard(request.Substring(9));
                 else if(request.StartsWith("team:remove:",StringComparison.Ordinal)&&hub!=null) {
-                    string name=request.Substring(12);hub.Revoke(name);receipts.Cancel(name);seen.Remove(name);stats.Remove(name);
+                    string name=request.Substring(12);
+                    var binding=hub.ReceiptBinding(name);
+                    hub.Revoke(name);receipts.Cancel(name);seen.Remove(name);stats.Remove(name);
+                    confirmed.Remove(binding);confirmed.Save();
                 }
                 TeamState();
             } catch(Exception) {Send(new{type="teamFailure"});}

@@ -196,6 +196,14 @@ namespace Olympus {
         internal string Pin {get {return Lan.Digest(identity.RawData);} }
         internal int ActivePort {get {return ((IPEndPoint)listener.LocalEndpoint).Port;}}
         internal string[] Labels {get{lock(gate)return members.Select(m=>m.label).ToArray();}}
+        // Stable across IP changes, unrelated to a replacement invitation even
+        // when the administrator reuses a label. Never send this tag to the UI.
+        internal string ReceiptBinding(string label) {
+            lock(gate) {
+                var owner=members.Single(m=>m.label==label);
+                return Lan.Digest(Encoding.ASCII.GetBytes("BLINDSPOT/receipt/"+owner.hash));
+            }
+        }
         // Capture a reference under the membership lock. Reusing a label after
         // revocation must not make an old callback valid for the new enrollment.
         internal Func<bool> StillEnrolled(string label) {

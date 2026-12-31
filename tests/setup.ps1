@@ -44,7 +44,7 @@ if ((Get-FileHash $standalone).Hash -ne (Get-FileHash 'build\app\BlindSpotAgent.
 }
 $profile = Join-Path $env:LOCALAPPDATA 'OlympusBlindSpot\Private'
 function Assert-NoEnrollment {
-    foreach ($name in @('agent','agent-last','queue','identity','members','history')) {
+    foreach ($name in @('agent','agent-last','queue','identity','members','history','receiver-times')) {
         if (Test-Path (Join-Path $profile $name)) { throw 'Unexpected pairing or opt-in data on clean launch' }
     }
 }

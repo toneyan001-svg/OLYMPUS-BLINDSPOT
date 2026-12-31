@@ -121,6 +121,8 @@ static class TeamTest {
                 ExpectStage(DeliveryStage.Confirmation,()=>Lan.UploadTo(loop,hub.ActivePort,cards[3],malformed,token));
                 Check(!staged.Task.IsCompleted);
                 var enrolled=hub.StillEnrolled(cards[2].label);
+                var originalBinding=hub.ReceiptBinding(cards[2].label);
+                Check(originalBinding!=cards[2].key&&originalBinding!=Lan.KeyHash(cards[2].key));
                 var flight=Task.Factory.StartNew(()=>ExpectStage(DeliveryStage.Confirmation,
                     ()=>Lan.UploadTo(loop,hub.ActivePort,cards[2],sample,token)),token,
                     TaskCreationOptions.LongRunning,TaskScheduler.Default);
@@ -128,6 +130,7 @@ static class TeamTest {
                 hub.Revoke(cards[2].label);
                 var replacement=hub.Invite(cards[2].label,"192.168.0.10");
                 Check(!enrolled()&&hub.StillEnrolled(replacement.label)());
+                Check(originalBinding!=hub.ReceiptBinding(replacement.label));
                 Check(staged.Task.Result.TrySetResult(true));
                 Check(flight.Wait(TimeSpan.FromSeconds(8)));
             }

@@ -51,6 +51,38 @@ static class OutboxTest {
         }
         Console.WriteLine("Audit contract: order-independent checks, duplicate sources, counts, event kinds and future times verified.");
     }
+    static void ReceiptHistoryTest(LocalStore dir,string root) {
+        const string at="2026-01-02T01:02:03.0000000Z";
+        const string newer="2026-01-03T01:02:03.0000000Z";
+        string first=Lan.NewKey(),second=Lan.NewKey();
+        var log=new ReceiptHistory(dir);
+        log.Load();
+        Check(!log.Failed&&log.Previous(first)==""&&dir.Read("receiver-times")==null,"fresh history has no times");
+        log.Confirm(first,at);
+        log.Confirm(second,newer);
+        log.Save();
+        string path=Path.Combine(root,"receiver-times");
+        Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains(at),"timestamps protected on disk");
+        var again=new ReceiptHistory(new LocalStore(root));
+        again.Load();
+        Check(!again.Failed&&again.Previous(first)==at&&again.Previous(second)==newer,"recover per-invitation times");
+        Check(again.Previous(Lan.NewKey())=="","fresh identity cannot inherit a time");
+        again.Remove(second);again.Save();log.Load();
+        Check(log.Previous(first)==at&&log.Previous(second)=="","remove only revoked timestamp");
+        log.Forget();
+        Check(!File.Exists(path)&&log.Previous(first)=="","erase receipt cache");
+        Directory.CreateDirectory(path);
+        log.Confirm(first,newer);log.Save();
+        Check(log.Failed,"surface an unavailable cache");
+        Directory.Delete(path);log.Save();again.Load();
+        Check(!log.Failed&&again.Previous(first)==newer,"retry after transient write error");
+        var damaged=File.ReadAllBytes(path);damaged[damaged.Length/2]^=1;File.WriteAllBytes(path,damaged);
+        log.Load();log.Confirm(first,at);log.Save();
+        Check(log.Failed&&log.Previous(first)==""&&File.ReadAllBytes(path).SequenceEqual(damaged),"never overwrite unreadable status data");
+        log.Forget();
+        Check(!log.Failed&&!File.Exists(path),"explicit removal after damage");
+        Console.WriteLine("Protected receipt times, membership isolation, retry, removal and corruption verified.");
+    }
     static void Main(){ Run(); }
     internal static void Run() {
         TestSchema();
@@ -58,6 +90,7 @@ static class OutboxTest {
         var dir=new LocalStore(root);
         var invite=new Invitation{address="192.168.0.10",version=1,label="SYNTH",key=Lan.NewKey(),pin=Lan.NewKey()};
         try {
+            ReceiptHistoryTest(dir,root);
             using(dir.Acquire(false))
             using(dir.Acquire(true)) {
                 foreach(var role in new[]{false,true}) {
