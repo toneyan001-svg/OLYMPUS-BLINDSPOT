@@ -1,9 +1,9 @@
-BLINDSPOT 0.3.0 Public Beta 3 • OLYMPUS.AM
+BLINDSPOT 0.3.0 Public Beta 4
 
 Windows 10/11 x64 • .NET Framework 4.8 • Microsoft Edge WebView2 Runtime
 https://developer.microsoft.com/microsoft-edge/webview2/
 
-Beta 3 · https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/blob/main/docs/BETA3.md
+Guide · https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/blob/main/docs/BETA3.md
 Optional SQLite archive · 1 / 7 / 30 UTC days · 500,000 rows or 192 MiB of encrypted data
 Delivery confirmation does not guarantee archival. Verify original logs. Private HTML is unencrypted.
 

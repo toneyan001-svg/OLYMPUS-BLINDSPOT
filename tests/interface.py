@@ -23,6 +23,9 @@ with sync_playwright() as p:
     page.on('request',lambda q:errors.append(q.url) if q.url.startswith('http') else None)
     page.goto(viewer.as_uri())
     el=page.locator
+    assert el('.brand small').inner_text()=='OLYMPUS'
+    assert 'OLYMPUS' not in el('.foot').inner_text()
+    assert 'OLYMPUS.AM' not in el('body').inner_text()
     assert el('#stats strong').all_inner_texts()[:3]==['2','54','2']
     assert '85/100' in el('.lead .rank').last.inner_text()
     el('nav [data-action=alerts]').click()
@@ -68,6 +71,7 @@ with sync_playwright() as p:
         }""")
         with page.expect_download() as casefile:el('dialog [data-action=saveCase]').click()
         case=Path(casefile.value.path()).read_text(encoding='utf-8')
+        assert '<em>OLYMPUS</em>' in case and 'OLYMPUS.AM' not in case
         assert '85/100' in case and 'budget.xlsx' in case and '<button' not in case and '<script' not in case
         el('dialog .trace-step').last.click()
         assert '0xb05' in el('dialog').inner_text() and '4663' in el('dialog').inner_text()
@@ -85,6 +89,7 @@ with sync_playwright() as p:
     with page.expect_download() as complete:el('[data-action=report]').click()
     assert complete.value.suggested_filename=='BlindSpot-Technical.html'
     html=Path(complete.value.path()).read_text(encoding='utf-8')
+    assert '<em>OLYMPUS</em>' in html and 'OLYMPUS.AM' not in html
     assert 'class="answers"' in html and page.evaluate("t('verifyFiles')") in html
     assert '0xb05' in html and 'budget.xlsx' in html and '53128' in html
     assert 'Content-Security-Policy' in html and '<script' not in html and '<button' not in html
@@ -98,6 +103,7 @@ with sync_playwright() as p:
         with page.expect_download() as summary:el('[data-action=brief]').click()
         assert summary.value.suggested_filename=='BlindSpot-Summary.html'
         brief=Path(summary.value.path()).read_text(encoding='utf-8')
+        assert '<em>OLYMPUS</em>' in brief and 'OLYMPUS.AM' not in brief
         assert page.evaluate("t('briefTitle')") in brief and page.evaluate("t('loginAfter')") in brief
         assert '<b>51</b>' in brief and '<b>2</b>' in brief
         assert '<script' not in brief and '<button' not in brief and 'Content-Security-Policy' in brief

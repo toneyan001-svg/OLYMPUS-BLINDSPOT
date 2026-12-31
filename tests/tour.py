@@ -30,6 +30,10 @@ with sync_playwright() as p:
         for language in ('en', 'ru', 'hy'):
             page.goto(page_file.as_uri()+'?lang='+language)
             assert el('#lang').input_value()==language
+            assert el('.brand small').text_content()=='OLYMPUS'
+            assert el('.foot .muted').text_content()=='v0.3.0 β4'
+            assert el('aside').text_content().count('OLYMPUS')==1
+            assert 'OLYMPUS.AM' not in el('body').inner_text()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             el('#tour').click()
             assert el('dialog .answers article').count()==5

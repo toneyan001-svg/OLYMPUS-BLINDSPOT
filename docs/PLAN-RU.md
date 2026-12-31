@@ -1,4 +1,4 @@
-# План развития BLINDSPOT · OLYMPUS.AM
+# План развития BLINDSPOT
 
 Отправная точка — [0.3.0 Public Beta 1](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases/tag/v0.3.0-beta.1). Критерий успеха для администратора прост. Он открывает сигнал, понимает, что записала Windows, видит ограничения и может проверить вывод по первичным записям.
 

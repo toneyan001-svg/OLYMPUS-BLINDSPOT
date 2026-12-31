@@ -5,9 +5,9 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.0.3")]
+[assembly: System.Reflection.AssemblyVersion("0.3.0.4")]
 [assembly: System.Reflection.AssemblyTitle("BLINDSPOT Snapshot")]
-[assembly: System.Reflection.AssemblyCompany("OLYMPUS.AM")]
+[assembly: System.Reflection.AssemblyCompany("OLYMPUS")]
 
 namespace Olympus {
     // Local, read-only collection for machines without WebView2. No network listener.

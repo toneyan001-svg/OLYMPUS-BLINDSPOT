@@ -1,14 +1,14 @@
 ﻿Unicode true
 !include "MUI2.nsh"
-Name "BLINDSPOT 0.3.0 Public Beta 3"
+Name "BLINDSPOT 0.3.0 Public Beta 4"
 OutFile "..\build\BlindSpot-0.3.0-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OlympusBlindSpot"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.3.0.3"
+VIProductVersion "0.3.0.4"
 VIAddVersionKey "ProductName" "BLINDSPOT"
-VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 3 x64 Setup"
+VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 4 x64 Setup"
 VIAddVersionKey "FileVersion" "0.3.0"
 VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
 !define MUI_ICON "..\build\olympus.ico"
@@ -98,7 +98,7 @@ Section
   CreateShortcut "$DESKTOP\BLINDSPOT.lnk" "$INSTDIR\BlindSpot.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "BLINDSPOT"
-  WriteRegStr HKCU "${KEY}" "Publisher" "OLYMPUS.AM"
+  WriteRegStr HKCU "${KEY}" "Publisher" "OLYMPUS"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.3.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\BlindSpot.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

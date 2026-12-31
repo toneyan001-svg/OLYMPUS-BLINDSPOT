@@ -14,7 +14,7 @@ BLINDSPOT helps Windows administrators replay events across PCs, check what the 
 2. Compare the process in the same session with the nearby Defender event. Only one has a matching session ID.
 3. Close the review and select **Compare records** on the dashed link to SERVER-01. Rewind to 03:45 UTC. What evidence remains?
 
-**0.3.0 Public Beta 3** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). Test builds are unsigned. Use an isolated, authorized network.
+**0.3.0 Public Beta 4** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). Test builds are unsigned. Use an isolated, authorized network.
 
 If the demo leaves you with a question, [share feedback](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/issues/new) using the sample case. Leave real event logs, device details, credentials and invitations out of public issues.
 

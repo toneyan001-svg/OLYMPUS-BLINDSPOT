@@ -1,6 +1,6 @@
 # BLINDSPOT development checkpoint
 
-31 December 2026 · OLYMPUS.AM · Windows x64 · [Acceptance plan](PLAN-RU.md)
+31 December 2026 · Windows x64 · [Acceptance plan](PLAN-RU.md)
 
 Start by comparing the latest main SHA, [README](../README.md), [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) and [public prereleases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases). A successful Windows job tests that commit. Check the release job separately for publication. Actions artifacts expire after 14 days. Never replace a published tag or its assets.
 

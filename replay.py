@@ -1,4 +1,4 @@
-"""OLYMPUS.AM offline replay prototype. Run with Python 3.9+."""
+"""BLINDSPOT offline replay prototype. Run with Python 3.9+."""
 import argparse
 import json
 from datetime import datetime, timezone

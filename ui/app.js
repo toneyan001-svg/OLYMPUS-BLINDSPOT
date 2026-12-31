@@ -427,7 +427,7 @@ function reportShell(title,scope,body){
   const head='<!doctype html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';base-uri \'none\';form-action \'none\'">'+
     '<title>BLINDSPOT · '+title+'</title><style>'+css+'</style></head>';
-  return head+'<body><header><b>BLINDSPOT &nbsp; <em>OLYMPUS.AM</em></b><small>'+now+'</small></header>'+
+  return head+'<body><header><b>BLINDSPOT &nbsp; <em>OLYMPUS</em></b><small>'+now+'</small></header>'+
     '<h1>'+title+'</h1><div class="muted">'+scope+'</div>'+body+'<footer>'+t('unknown')+'</footer></body></html>';
 }
 function metrics(pairs){

@@ -94,7 +94,7 @@ namespace Olympus {
                 using(var output=new FileStream(Installed,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                     input.CopyTo(output);
                 Control("create "+Name+" binPath= \"\\\""+Installed+"\\\" --service\" start= demand "+
-                    "obj= \"NT AUTHORITY\\LocalService\" DisplayName= \"BLINDSPOT Audit (OLYMPUS.AM)\"");
+                    "obj= \"NT AUTHORITY\\LocalService\" DisplayName= \"BLINDSPOT Audit (OLYMPUS)\"");
                 created=true;
                 if(!Owned())throw new InvalidDataException();
                 Control("sidtype "+Name+" unrestricted");

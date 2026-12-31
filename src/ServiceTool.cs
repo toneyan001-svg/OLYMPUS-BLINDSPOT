@@ -7,12 +7,12 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("BLINDSPOT Audit Service")]
-[assembly: AssemblyCompany("OLYMPUS.AM")]
-[assembly: AssemblyVersion("0.3.0.3")]
+[assembly: AssemblyCompany("OLYMPUS")]
+[assembly: AssemblyVersion("0.3.0.4")]
 
 namespace Olympus {
     internal static class ServiceTool {
-        const string Title="BLINDSPOT Audit • OLYMPUS.AM • Beta 3";
+        const string Title="BLINDSPOT Audit • Beta 4";
         static string T(string ru,string en,string hy) {
             string lang=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             return lang=="ru"?ru:lang=="hy"?hy:en;
