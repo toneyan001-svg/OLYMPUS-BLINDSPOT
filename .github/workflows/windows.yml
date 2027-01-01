@@ -68,6 +68,8 @@ jobs:
           path: |
             build/service/BlindSpotService.exe
             build/service/SERVICE.md
+            build/service/LICENSE
+            build/service/NOTICE
             build/service/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
@@ -114,6 +116,7 @@ jobs:
           python tests/interface.py
           python tests/tour.py
           python tests/soak.py --cycles 10
+          cp docs/tour.mp4 build/public/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main' && github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT'
         with:
@@ -166,10 +169,11 @@ jobs:
           cp desktop/BlindSpot-0.3.0-Setup.exe .
           cp agent/BlindSpotAgent.exe .
           (cd desktop && zip -q ../BlindSpot-0.3.0-Windows-x64.zip -@ < <(cut -c67- SHA256SUMS.txt | tr -d '\r'; echo SHA256SUMS.txt))
-          (cd agent && zip -q ../BlindSpotAgent-0.3.0-Windows-x64.zip BlindSpotAgent.exe AGENT.txt SHA256SUMS.txt)
+          (cd agent && zip -q ../BlindSpotAgent-0.3.0-Windows-x64.zip BlindSpotAgent.exe AGENT.txt LICENSE NOTICE SHA256SUMS.txt)
           cp desktop/app/Viewer.html BlindSpot-Viewer.html
-          sha256sum BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip > SHA256SUMS.txt
-      - name: Attest the exact six public downloads with GitHub Actions
+          cp desktop/app/LICENSE desktop/app/NOTICE .
+          sha256sum BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip > SHA256SUMS.txt
+      - name: Attest all public downloads with GitHub Actions
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -177,6 +181,8 @@ jobs:
             BlindSpot-0.3.0-Setup.exe
             BlindSpotAgent.exe
             BlindSpot-Viewer.html
+            LICENSE
+            NOTICE
             BlindSpot-0.3.0-Windows-x64.zip
             BlindSpotAgent-0.3.0-Windows-x64.zip
             SHA256SUMS.txt
@@ -189,7 +195,7 @@ jobs:
           PROVENANCE_URL: ${{ steps.provenance.outputs.attestation-url }}
         run: |
           set -euo pipefail
-          for asset in BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip SHA256SUMS.txt; do
+          for asset in BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip SHA256SUMS.txt; do
             gh attestation verify "$asset" --bundle "$ATTESTATION" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/windows.yml" \
               --source-digest "$GITHUB_SHA" --source-ref refs/heads/main --deny-self-hosted-runners
@@ -207,7 +213,7 @@ jobs:
 
           [Сравнить два переименования](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru&case=files) · [Համեմատել երկու անվանափոխություն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy&case=files)
 
-          GitHub build provenance is available for all six downloads. The Windows executables still lack an Authenticode publisher signature.
+          GitHub build provenance is available for all downloads. The Windows executables still lack an Authenticode publisher signature.
 
           The archive and parser have synthetic checks on Windows Server runners. Full Windows Server support remains unverified. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed. The optional pre-sign-in service is a separate lab prototype and is not included in these release files.
 
@@ -219,7 +225,7 @@ jobs:
           echo "[Инструкция на русском](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/LAN-RU.md) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
           gh release create v0.3.0-beta.6 --prerelease --target "$GITHUB_SHA" \
             --title "BLINDSPOT 0.3.0 Public Beta 6" --notes-file notes.md \
-            BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip SHA256SUMS.txt
+            BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip SHA256SUMS.txt
           mkdir downloaded
           gh release download v0.3.0-beta.6 --dir downloaded
           (cd downloaded && sha256sum --strict --check ../SHA256SUMS.txt)

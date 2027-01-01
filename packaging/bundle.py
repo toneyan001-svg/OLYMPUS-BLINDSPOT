@@ -1,6 +1,7 @@
 """Bundle the offline console into the single HTML resource used by WebView2."""
 from pathlib import Path
 import sys
+from html import escape
 import base64
 import json
 
@@ -32,6 +33,11 @@ if '--demo' in sys.argv:
       <a id="download" class="tour-link" href="https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases">Windows</a>
       <button id="switch">""")
     page=page.replace('<select id="period">','<button id="tour" class="primary"></button><select id="period">')
+# Keep the full texts in the standalone HTML, including offline copies.
+legal = '\n'.join((base.parent / name).read_text(encoding='utf-8')
+                  for name in ('LICENSE', 'NOTICE'))
+page = page.replace('</body></html>', '<template id="olympus-notices"><pre>' +
+                    escape(legal) + '</pre></template></body></html>')
 out=Path(sys.argv[1])
 out.parent.mkdir(exist_ok=True,parents=True)
 out.write_bytes(page.encode('utf-8'))

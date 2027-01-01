@@ -156,6 +156,21 @@ Assert-NoEnrollment
 if (@(Get-ChildItem $agentDir -Force).Count -ne 1) { throw 'Unexpected files beside standalone agent' }
 Write-Host 'Standalone agent launch without console files and no automatic enrollment verified.'
 Copy-Item 'packaging\AGENT.txt' -Destination $agentDir
+Copy-Item -LiteralPath LICENSE,NOTICE -Destination $agentDir
+$agentAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($standalone))
+foreach ($file in @('LICENSE', 'NOTICE')) {
+    $expected = (Get-FileHash -LiteralPath $file).Hash
+    foreach ($folder in @('build\app', $agentDir)) {
+        if ((Get-FileHash -LiteralPath (Join-Path $folder $file)).Hash -ne $expected) {
+            throw "Incorrect $file in $folder"
+        }
+    }
+    $resource = $agentAssembly.GetManifestResourceStream("OLYMPUS.$file")
+    if (!$resource) { throw "Missing embedded $file" }
+    try {
+        if ((Get-FileHash -InputStream $resource).Hash -ne $expected) { throw "Incorrect embedded $file" }
+    } finally { $resource.Dispose() }
+}
 
 function Save-Checksums([string]$base, [string[]]$paths) {
     $lines = foreach ($path in $paths) {
@@ -168,4 +183,4 @@ function Save-Checksums([string]$base, [string[]]$paths) {
 }
 $portable = @(Get-ChildItem 'build\app' -File | Sort-Object Name | ForEach-Object { 'app/' + $_.Name })
 Save-Checksums -base (Resolve-Path build).Path -paths (@('BlindSpot-0.3.0-Setup.exe') + $portable)
-Save-Checksums -base $agentDir -paths @('BlindSpotAgent.exe','AGENT.txt')
+Save-Checksums -base $agentDir -paths @('BlindSpotAgent.exe','AGENT.txt','LICENSE','NOTICE')

@@ -28,6 +28,7 @@ Copy-Item build\sdk\lib\net462\Microsoft.Web.WebView2.Core.dll,build\sdk\lib\net
 Copy-Item build\sdk\LICENSE.txt build\app\WebView2-LICENSE.txt
 Copy-Item build\sdk\NOTICE.txt build\app\WebView2-NOTICE.txt
 Copy-Item packaging\START.txt build\app
+Copy-Item -LiteralPath LICENSE,NOTICE -Destination build\app
 python packaging\bundle.py build\app\Viewer.html
 Check-Result
 Copy-Item ui\mark.ico build\olympus.ico -Force
@@ -41,7 +42,7 @@ Check-Result
 & $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:exe /win32icon:build\olympus.ico /out:build\app\Snapshot.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\SnapshotTool.cs
 Check-Result
 $agentSources = @('/r:System.Security.dll','/r:System.Runtime.Serialization.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Xml.Linq.dll','src\Events.cs','src\Collector.cs','src\LocalStore.cs','src\Lan.cs','src\Outbox.cs','src\SignIn.cs','src\Agent.cs')
-& $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpotAgent.exe @agentSources
+& $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpotAgent.exe /resource:LICENSE,OLYMPUS.LICENSE /resource:NOTICE,OLYMPUS.NOTICE @agentSources
 Check-Result
 if ($Test) {
     $snapshot = Join-Path $env:TEMP ("BlindSpot-" + [Guid]::NewGuid() + ".json")

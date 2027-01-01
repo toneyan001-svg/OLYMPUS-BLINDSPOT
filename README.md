@@ -1,14 +1,16 @@
 <img src="ui/mark.svg" width="60" height="60" alt="">
 
-[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[Apache 2.0](LICENSE)
+[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)
 
 # OLYMPUS BLINDSPOT
+
+[![Latest version](https://img.shields.io/github/v/release/toneyan001-svg/OLYMPUS-BLINDSPOT?include_prereleases&sort=date&label=release&color=a62d44)](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases) [![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-43556b)](LICENSE) [![Windows checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml)
 
 **47 failed sign-ins. One successful remote login. What happened next?**
 
 BLINDSPOT helps Windows administrators replay events across PCs, check what the logs actually captured and separate session evidence from possible connections. Run it on a local network without a hosted server.
 
-[**Open the browser demo**](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en) · [Демо на русском](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Դիտել հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy) · [Windows downloads](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases) · [Checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml)
+[**Open the browser demo**](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en) · [Демо на русском](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Դիտել հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy) · [Watch the 39s tour](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/tour.mp4) · [Windows downloads](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases)
 
 [![A synthetic remote login on PC-03 with a possible link to SERVER-01](docs/images/investigation.png)](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en)
 
@@ -164,7 +166,9 @@ The original OLYMPUS BLINDSPOT code is licensed under the [Apache License, Versi
 
 When redistributing BLINDSPOT, include the license, retain the applicable notices and identify modified files. The license grants no general right to use the Olympus trademarks.
 
-Third-party components retain their own licenses. Windows builds include the Microsoft WebView2 license and notices.
+Builds from this revision include LICENSE and NOTICE with the desktop app, agent package and optional service. The standalone agent embeds both as assembly resources. In the offline viewer, find the full texts under `olympus-notices` in the HTML source. Previously published beta downloads are unchanged.
+
+Third-party components retain their own licenses. Desktop packages also include the Microsoft WebView2 license and notices.
 
 ## Target capabilities and roadmap
 
@@ -193,15 +197,6 @@ The design calls for explicit device enrollment, mutually authenticated encrypte
 
 The first Windows acceptance test will use ten authorized computers on an isolated LAN. Disconnect one computer, generate harmless test events and reconnect it. Verify that the console shows the interruption, receives buffered events without duplicates and reports any data loss. Repeat with internet access disabled.
 
-## Roadmap
+## Project resources
 
-1. Specify architecture, evidence requirements and acceptance tests.
-2. Design the multilingual desktop console.
-3. Build the Windows monitoring service.
-4. Implement local device management and event storage.
-5. Develop detection rules with false-positive tests.
-6. Automate evidence-based investigation and reporting.
-7. Build interactive incident replay and network mapping.
-8. Test security, performance, failure recovery and resource use.
-9. Package and verify the Windows installer.
-10. Publish an international release with documentation, the Apache 2.0 license and applicable notices.
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a security issue privately](SECURITY.md)

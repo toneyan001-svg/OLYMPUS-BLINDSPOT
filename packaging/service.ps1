@@ -24,7 +24,8 @@ if ($Test) {
     } finally { Remove-Item -LiteralPath 'build\ServiceWindows.exe' }
 }
 Copy-Item docs\SERVICE.md $dir
-$lines = foreach ($file in @('BlindSpotService.exe','SERVICE.md')) {
+Copy-Item -LiteralPath LICENSE,NOTICE -Destination $dir
+$lines = foreach ($file in @('BlindSpotService.exe','SERVICE.md','LICENSE','NOTICE')) {
     $hash = (Get-FileHash (Join-Path $dir $file) -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "$hash  $file"
     "$hash  $file"
