@@ -36,7 +36,27 @@ const btn=(id,name,cls='')=>'<button data-action="'+id+'" class="'+cls+'">'+name
 const navBtn=k=>btn(k,icon(k,18)+t(k),page===k?'active':'');
 const options=(values,selected,first,print=v=>v)=>'<option value="">'+t(first)+'</option>'+values.map(v=>'<option value="'+esc(v)+'" '+(selected===v?'selected':'')+'>'+esc(print(v))+'</option>').join('');
 function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>$('toast').hidden=true,5000);}
+let releaseState='releaseIdle',releaseTag='';
+if(native)document.body.append($('releaseTemplate').content.cloneNode(true));
+function renderRelease(){
+  if(!native)return;
+  $('updates').hidden=!native;
+  $('updates').textContent=t('updates');
+  $('releaseTitle').textContent=t('updates');
+  $('releaseInfo').textContent=t('releaseInfo');
+  $('checkRelease').textContent=t('releaseCheck');
+  $('checkRelease').disabled=releaseState==='releaseLoading';
+  $('releaseClose').textContent=t('close');
+  $('releaseResult').textContent=releaseState==='releaseIdle'?'':t(releaseState)+releaseTag;
+}
+$('updates').onclick=()=>{if(native){renderRelease();$('releaseBox').showModal();}};
+if(native)$('releaseClose').onclick=()=>$('releaseBox').close();
+if(native)$('checkRelease').onclick=()=>{
+  if(!native||!$('releaseBox').open||releaseState==='releaseLoading')return;
+  releaseState='releaseLoading';releaseTag='';renderRelease();send('checkRelease');
+};
 function layout(){
+  renderRelease();
   document.documentElement.lang=lang;
   $('nav').innerHTML='<small>'+t('monitor')+'</small>'+['overview','timeline','alerts','map',...(native&&mode==='local'?['agents']:[])].map(navBtn).join('')+'<small>'+t('tools')+'</small>'+['coverage','files','reports'].map(navBtn).join('');
   $('offline').innerHTML=icon('lock')+t(addressMissing()?'addressMissing':team.address?'receiving':'offline');
@@ -594,6 +614,11 @@ $('kind').onchange=e=>{kind=e.target.value;limit=60;render();};
 $('query').oninput=e=>{query=e.target.value;limit=60;render();};
 $('clear').onclick=()=>{reset();render();};
 native?.addEventListener('message',({data:m})=>{
+  if(m.type==='releaseStatus'){
+    releaseTag=typeof m.tag==='string'?m.tag:'';
+    releaseState=releaseTag?'releaseFound':m.tag===''?'releaseSame':'releaseFailed';
+    renderRelease();return;
+  }
   const s=sessions.local;
   try{
     if(handleArchive(m)||handleTeam(m))return;

@@ -21,6 +21,13 @@ jobs:
       - name: Build and verify local event queries and WebView2
         shell: powershell
         run: .\packaging\build.ps1 -Test
+      - name: Check out the published Beta 6 sources for a rollback drill
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 91dd39ee18e526c68a250ad3eeec184347fdebe1
+          path: previous
+          persist-credentials: false
       - name: Build the installer and test install, startup and removal
         shell: powershell
         run: |
@@ -32,7 +39,15 @@ jobs:
           .\tests\signing.ps1 -Compiler $nsis
           & $nsis /V2 packaging\setup.nsi
           if ($LASTEXITCODE -ne 0) { throw "Cannot build installer" }
-          .\tests\setup.ps1
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            Push-Location previous
+            try {
+              .\packaging\build.ps1 -Setup
+            } finally { Pop-Location }
+            .\tests\setup.ps1 -PreviousBuild
+          } else {
+            .\tests\setup.ps1
+          }
       - name: Package tested binaries only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -96,6 +111,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'Archive build failed' }
           .\archive.exe
           if ($LASTEXITCODE) { throw 'Archive checks failed' }
+          & $compiler /nologo /codepage:65001 /platform:x64 /out:updates.exe /r:System.Net.Http.dll /r:System.Web.Extensions.dll src\ReleaseCheck.cs tests\ReleaseCheck.cs
+          if ($LASTEXITCODE) { throw 'Release checker build failed' }
+          .\updates.exe
+          if ($LASTEXITCODE) { throw 'Release checker tests failed' }
 
   viewer:
     runs-on: ubuntu-latest
@@ -114,6 +133,7 @@ jobs:
           python packaging/bundle.py build/public/index.html --demo
           cp docs/images/investigation.png build/public/
           python tests/interface.py
+          python tests/updates.py
           python tests/tour.py
           python tests/soak.py --cycles 10
           cp docs/tour.mp4 build/public/

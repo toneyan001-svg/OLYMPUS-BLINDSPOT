@@ -1,5 +1,12 @@
 'use strict';
 const messages = {
+updates:['Обновления','Updates','Թարմացումներ'],
+releaseInfo:['По кнопке ниже BLINDSPOT запросит список версий у GitHub, включая бета-версии. GitHub увидит ваш IP-адрес. Журналы и сведения о компьютерах не отправляются. Загрузка и установка выполняются вручную.','Check GitHub for releases, including betas. GitHub will see your IP address. No logs or computer details are sent. Download and installation are manual.','Ստուգեք GitHub-ում հրապարակված տարբերակները՝ ներառյալ բետաները։ GitHub-ը կտեսնի ձեր IP հասցեն։ Մատյանները և համակարգիչների տվյալները չեն ուղարկվում։ Ներբեռնումն ու տեղադրումը ձեռքով են։'],
+releaseCheck:['Проверить на GitHub','Check on GitHub','Ստուգել GitHub-ում'],
+releaseLoading:['Проверяем версии…','Checking releases…','Ստուգում ենք տարբերակները…'],
+releaseSame:['Более свежих сборок не найдено.','No newer build found.','Ավելի նոր տարբերակ չի գտնվել։'],
+releaseFound:['Доступна версия · ','Available version · ','Հասանելի տարբերակ · '],
+releaseFailed:['Не удалось проверить версии. Попробуйте позже.','Could not check for updates. Try again later.','Չհաջողվեց ստուգել թարմացումները։ Փորձեք ավելի ուշ։'],
 localNameOnly:['У имени нет общего домена. Одинаковые имена на разных ПК могут принадлежать разным людям. Связь между ПК не показана.',
  'No shared domain is specified. The same name on two PCs may identify different people. No link between PCs is shown.',
  'Ընդհանուր տիրույթ նշված չէ։ Տարբեր համակարգիչներում նույն անունը կարող է պատկանել տարբեր մարդկանց։ Համակարգիչների միջև կապ չի ցուցադրվում։'],

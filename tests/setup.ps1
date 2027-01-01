@@ -1,4 +1,5 @@
 # Run only on the disposable GitHub-hosted Windows image.
+param([switch]$PreviousBuild)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Use a disposable GitHub-hosted runner for this test.'
@@ -101,6 +102,26 @@ if ($repair.ExitCode -ne 0) { throw 'Repair failed after both processes closed' 
 Assert-InstalledFiles
 if ([IO.File]::ReadAllText($marker) -ne 'synthetic marker') { throw 'Repair changed profile data' }
 Write-Host 'Repair after shutdown, shortcuts and per-user registration verified.'
+if ($PreviousBuild) {
+    # Rebuild the pinned previous tag rather than executing a downloaded package.
+    $oldPackage = (Resolve-Path 'previous\build\BlindSpot-0.3.0-Setup.exe').Path
+    $oldViewer = (Get-FileHash -LiteralPath 'previous\build\app\Viewer.html').Hash
+    if ($oldViewer -eq (Get-FileHash -LiteralPath 'build\app\Viewer.html').Hash) { throw 'Expected distinct builds' }
+    $back = Start-Process -FilePath $oldPackage -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+    if ($back.ExitCode -ne 0) { throw 'Rollback failed' }
+    foreach ($file in Get-ChildItem -LiteralPath 'previous\build\app' -File) {
+        if ((Get-FileHash -LiteralPath (Join-Path $dest $file.Name)).Hash -ne (Get-FileHash $file.FullName).Hash) {
+            throw "Rollback did not restore $($file.Name)"
+        }
+    }
+    if (Test-LoginEntry) { throw 'Rollback enabled sign-in' }
+    if ([IO.File]::ReadAllText($marker) -ne 'synthetic marker') { throw 'Rollback changed profile' }
+    $forward = Start-Process -FilePath $package -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+    if ($forward.ExitCode -ne 0) { throw 'Upgrade failed' }
+    Assert-InstalledFiles
+    if ([IO.File]::ReadAllText($marker) -ne 'synthetic marker') { throw 'Upgrade changed profile' }
+    Write-Host 'Beta 6 rollback and upgrade verified with an intact synthetic profile.'
+}
 if (Test-LoginEntry) { throw 'Repair added an unapproved sign-in entry' }
 # Synthetic user preference, never a working pairing. No sign-in is performed.
 if (!(Test-Path $startupKey)) { New-Item -Path $startupKey -Force | Out-Null }

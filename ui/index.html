@@ -11,7 +11,7 @@
 <aside>
   <div class="brand"><!--OLYMPUS_MARK--><div>BLINDSPOT <small>OLYMPUS</small></div></div>
   <nav id="nav"></nav>
-  <div class="foot"><div id="offline"></div><div class="muted">v0.3.0 β6</div></div>
+  <div class="foot"><div id="offline"></div><div class="muted">v0.3.0 β6</div><button id="updates" hidden></button></div>
 </aside>
 <main>
   <header>
@@ -42,6 +42,14 @@
     <div id="content"></div>
   </section>
 </main>
+<template id="releaseTemplate">
+<dialog id="releaseBox" aria-labelledby="releaseTitle">
+  <h2 id="releaseTitle"></h2><p id="releaseInfo"></p>
+  <p class="muted" id="releaseAddress">https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases</p>
+  <p role="status" id="releaseResult"></p>
+  <div class="row"><button id="checkRelease" class="primary"></button><button id="releaseClose" autofocus></button></div>
+</dialog>
+</template>
 <dialog id="detail"></dialog><div id="toast" role="status" hidden></div>
 <script>/*MODEL*/</script><script>/*I18N*/</script><script>/*AGENTS*/</script><script>/*ARCHIVE*/</script><script>/*APP*/</script>
 </body></html>

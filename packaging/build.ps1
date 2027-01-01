@@ -34,6 +34,7 @@ Check-Result
 Copy-Item ui\mark.ico build\olympus.ico -Force
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Drawing.dll',
+  '/r:System.Net.Http.dll','src\ReleaseCheck.cs',
   '/r:System.Windows.Forms.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll','/r:build\app\Microsoft.Web.WebView2.Core.dll',
   '/r:build\app\Microsoft.Web.WebView2.WinForms.dll','/resource:build\app\Viewer.html,index.html',
   '/r:System.Security.dll','/r:System.Runtime.Serialization.dll','src\LocalStore.cs','src\Lan.cs','src\Receipts.cs','src\TeamDesktop.cs','src\ArchiveDesktop.cs','src\ArchiveDb.cs','src\EventArchive.cs','src\Collector.cs','src\Desktop.cs','src\Events.cs')

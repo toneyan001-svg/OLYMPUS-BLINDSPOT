@@ -24,7 +24,7 @@ namespace Olympus {
         readonly List<Row> pending=new List<Row>();
         readonly object gate=new object();
         FileSystemWatcher watcher;
-        bool dropped, scanning, dialog;
+        bool dropped, scanning, dialog, checkingRelease;
         long sequence;
         const string Ui="https://olympus.invalid/index.html";
         internal Action<string> Diagnostic=delegate {};
@@ -108,6 +108,18 @@ namespace Olympus {
         async void Receive(string message) {
             if(IsDisposed||Disposing||message==null) return;
             try {
+                if(message=="checkRelease") {
+                    if(checkingRelease) return;
+                    checkingRelease=true;
+                    string tag=null;
+                    try {
+                        var v=typeof(Desktop).Assembly.GetName().Version;
+                        tag=await ReleaseCheck.Check("v"+v.ToString(3)+(v.Revision>0?"-beta."+v.Revision:""));
+                    } catch(Exception) { Diagnostic("Release check unavailable"); }
+                    finally { checkingRelease=false; }
+                    Send(new {type="releaseStatus",tag});
+                    return;
+                }
                 if(CountRequest(message)||ArchiveRequest(message)||TeamRequest(message)) return;
                 if(message=="scan1"||message=="scan7") {
                     if(scanning) return;

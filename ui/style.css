@@ -142,3 +142,7 @@ dialog:has(.answers){max-width:740px}
   #timeline .panel{padding:12px}
   dialog{padding:15px}
 }
+#updates{margin-top:10px;font-size:12px;padding:7px 10px;width:100%;white-space:normal}
+#releaseAddress{user-select:text;overflow-wrap:anywhere;font-size:13px}
+#releaseResult{color:var(--mint)}
+#releaseBox p{line-height:1.55}
