@@ -1,6 +1,8 @@
-<img src="ui/mark.svg" width="64" height="64" alt="">
+<img src="ui/mark.svg" width="60" height="60" alt="">
 
-# BLINDSPOT
+[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[License status](#license-status)
+
+# OLYMPUS BLINDSPOT
 
 **47 failed sign-ins. One successful remote login. What happened next?**
 
@@ -119,7 +121,7 @@ In Windows PowerShell at the repository root with Python 3 and Node.js 20+ insta
 node --test tests/model.test.js
 ```
 
-The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. For the optional UI suite install Python Playwright and Chromium, then run `python tests/interface.py`. It combines ten synthetic hosts and tests replay, language switching, reports, import validation and the desktop bridge contract. No signing certificate or open-source license is included. Third-party WebView2 notices are bundled with the application.
+The first command creates the application in `build/app`, runs synthetic parser checks and opens the app to test the local Windows event queries and UI. The second produces a per-user installer. For the optional UI suite install Python Playwright and Chromium, then run `python tests/interface.py`. It combines ten synthetic hosts and tests replay, language switching, reports, import validation and the desktop bridge contract. The installer is unsigned.
 
 The archive checks advance a synthetic clock over 35 UTC days, including leap day, for 100 device labels and 140,000 distinct events. They compare recovered identities after delayed deliveries and duplicate retries, restart the archive and verify 30, 7 and 1 day retention. Real elapsed uptime and physical network performance require separate measurements.
 
@@ -156,9 +158,13 @@ For local test data, run `python replay.py --input events.json` with a UTF-8 arr
 
 Only `failed` and `remote` participate in the current rule. Other kinds appear on the timeline. Missing source addresses prevent a match. Record numbers refer to input order. Use small, trusted test files. Never post real incident data or credentials in public issues.
 
+## License status
+
+The original BLINDSPOT code has no open-source license yet. GitHub’s terms govern viewing and forking on GitHub. Please obtain permission before redistributing the original code or incorporating it into another product. Third-party components retain their own licenses. The application includes WebView2 notices.
+
 ## Target capabilities and roadmap
 
-The goal is one free, open-source application for Windows and Windows Server. No mandatory registration, cloud services, paid APIs or artificial device limits. An open-source license has yet to be selected.
+The goal is one free, open-source application for Windows and Windows Server. No mandatory registration, cloud services, paid APIs or artificial device limits.
 
 | Planned module | What administrators should be able to do |
 | --- | --- |
