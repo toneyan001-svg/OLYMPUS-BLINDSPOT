@@ -16,7 +16,15 @@ BLINDSPOT helps Windows administrators replay events across PCs, check what the 
 2. Compare the process in the same session with the nearby Defender event. Only one has a matching session ID.
 3. Close the review and select **Compare records** on the dashed link to SERVER-01. Rewind to 03:45 UTC. What evidence remains?
 
-**0.3.0 Public Beta 5** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). Windows test builds are unsigned. [Verify the GitHub build origin and SHA-256 before running a download](docs/SIGNING.md). Use an isolated, authorized network.
+**0.3.0 Public Beta 6** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). Windows test builds are unsigned. [Verify the GitHub build origin and SHA-256 before running a download](docs/SIGNING.md). Use an isolated, authorized network.
+
+### New in Beta 6
+
+**Review a sign-in.** Two PCs can have the same local username. BLINDSPOT now requires a shared account scope before suggesting a link across computers. It also stops assigning new activity to a session when another sign-in reuses its ID. A possible connection still requires independent confirmation.
+
+**[Compare two bulk renames](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en&case=files)** · [По-русски](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru&case=files) · [Հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy&case=files)
+
+Both batches change 20 paths. Why does only one raise a separate suffix alert? Open the high-priority alert and check the 30-second window, then rewind one second. The demo uses 40 synthetic records and never touches your documents. Filename patterns are clues for review. BLINDSPOT does not check file contents or verify signatures.
 
 If the demo leaves you with a question, [share feedback](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/issues/new?template=demo.yml) using the sample case. Leave real event logs, device details, credentials and invitations out of public issues.
 

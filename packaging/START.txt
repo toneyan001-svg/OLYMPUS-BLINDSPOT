@@ -1,4 +1,4 @@
-BLINDSPOT 0.3.0 Public Beta 5
+BLINDSPOT 0.3.0 Public Beta 6
 
 Windows 10/11 x64 • .NET Framework 4.8 • Microsoft Edge WebView2 Runtime
 https://developer.microsoft.com/microsoft-edge/webview2/

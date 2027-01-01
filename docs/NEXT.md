@@ -1,8 +1,20 @@
 # BLINDSPOT development checkpoint
 
-31 December 2026 · Windows x64 · [Acceptance plan](PLAN-RU.md)
+1 January 2027 · Windows x64 · [Acceptance plan](PLAN-RU.md)
 
 Start by comparing the latest main SHA, [README](../README.md), [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) and [public prereleases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases). A successful Windows job tests that commit. Check the release job separately for publication. Actions artifacts expire after 14 days. Never replace a published tag or its assets.
+
+## Beta 6 session review
+
+Run `node --test tests/model.test.js` to check local names across hosts, reused logon IDs, concurrent events and log-service interruptions. Use the offline console and public tour tests to check the evidence labels in English, Russian and Armenian. A matching account scope and a unique network observation can support a hypothesis. They cannot prove an operator moved between PCs.
+
+## Beta 6 file review
+
+Run `python packaging/bundle.py build/public/files.html --demo --file-example` for a standalone Russian practice case. The default demo also offers **Files & USB → Compare alerts**. The sample uses one synthetic host, 40 rename records and no file access. At 09:00:19 UTC there is one low-priority burst. At 09:01:19 there are two bursts and one additional suffix alert. Open the critical alert to inspect 20 paths in three folders across two document types. Rewind by one second. The second burst and the suffix alert must disappear.
+
+The technical report shows counts for the entire matching 30-second window at the time of the alert. Up to 20 examples support each file alert. The management summary omits filenames, extensions and device names. See `tests/model.test.js`, `tests/interface.py` and `tests/tour.py` for data, export and replay checks.
+
+The labeled tests cover 13 additional checksum and signature extensions in both watcher and Sysmon records, mixed batches, duplicate imports and more than 20 matching paths. These are naming conventions. No contents or signatures are checked. A routine bulk rename to an unfamiliar extension can still prompt a review, and a familiar extension alone cannot establish safety.
 
 ## Beta 5 verification
 

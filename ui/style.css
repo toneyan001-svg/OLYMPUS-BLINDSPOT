@@ -121,6 +121,12 @@ dialog:has(.answers){max-width:740px}
 .priority-info{padding:13px 15px;border-radius:9px;background:#162538;margin:15px 0;overflow-wrap:anywhere}
 .priority-info .rank{margin-right:8px}.priority-info p{font-size:13px;margin-top:6px}.priority-info small{display:block}
 .case-actions{margin:12px 0;text-align:right}
+.sample-case{border-left:3px solid var(--mint)}
+.sample-case p{line-height:1.55;max-width:84ch}
+.file-facts small{display:block;color:var(--muted)}
+.file-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-top:10px}
+.file-counts span{background:var(--bg);padding:10px 12px;border-radius:8px;font-size:13px;color:var(--muted)}
+.file-counts b{display:block;font-size:21px;margin-bottom:3px;color:var(--mint);font-variant-numeric:tabular-nums}
 
 .tour-link{color:var(--mint);font-weight:600;font-size:13px;text-decoration:none;margin:0 6px}
 .tour-link:hover{text-decoration:underline}

@@ -83,6 +83,161 @@ function trace(rows=sample.rows,cutoff=null){
   return m.follow(rows,m.investigate(rows).find(a=>a.rule==='sequence'),cutoff);
 }
 function edited(i,values){return sample.rows.map((r,j)=>i===j?{...r,...values}:r);}
+function reviewManual(anchor,rest,cutoff=null){
+  const rows=m.merge([anchor],rest).rows;
+  return m.follow(rows,{rule:'manual',r:anchor,evidence:[anchor]},cutoff);
+}
+test('the same bare account on two computers does not identify a shared account',()=>{
+  for(const account of ['demo-user','.\\demo-user','localhost\\demo-user','-\\demo-user']){
+    const rows=sample.rows.map(r=>({...r,account}));
+    const review=trace(rows);
+    assert.equal(review.candidates,0);
+    assert(review.unscopedAccount);
+    assert(!review.missingAccount);
+    assert.deepEqual(m.findings(review).local.map(s=>s.r),[rows[48]]);
+    assert.deepEqual(review.steps.map(s=>s.basis),['loginFact','sameSession','timeOnly']);
+  }
+  for(const account of ['LAB\\demo-user','demo-user@lab.example','ԼԱԲ\\Անի','ОТДЕЛ\\Тест']){
+    const rows=sample.rows.map(r=>({...r,account}));
+    rows[51].account=account.toUpperCase();
+    const review=trace(rows);
+    assert.equal(review.candidates,1);
+    assert(!review.unscopedAccount);
+    assert.equal(m.findings(review).other.length,1);
+  }
+  for(const i of [48,50,51,52]){
+    const review=trace(edited(i,{account:'OTHER\\demo-user'}));
+    if(i===48)assert.equal(m.findings(review).local.length,0);
+    else assert.equal(m.findings(review).other.length,0);
+  }
+});
+test('a domain prefix with no actual name is not usable for correlation',()=>{
+  for(const account of ['LAB\\','LAB\\ -','LAB\\-','\\','LAB\\   ']){
+    const rows=sample.rows.map(r=>({...r,account}));
+    assert(!m.investigate(rows).some(a=>a.rule==='sequence'));
+    const result=reviewManual(rows[47],rows.slice(48));
+    assert(result.missingAccount);
+    assert.deepEqual(result.steps.map(s=>s.basis),['loginFact','timeOnly']);
+  }
+});
+test('reused sign-in IDs stop later network attribution at the originating PC',()=>{
+  const anchor=sample.rows[47],at=Date.parse(sample.rows[50].time);
+  for(const relation of [-1,0,1]){
+    const time=new Date(at+relation).toISOString();
+    const again={...anchor,time,record:'9999',kind:'login',account:'OTHER\\new-user'};
+    const rows=m.merge(sample.rows,[again]).rows;
+    const result=trace(rows);
+    assert.equal(result.candidates,relation>0?1:0);
+    assert(result.ambiguous);
+    assert.equal(m.findings(result).local.length,1);
+    assert.equal(m.findings(result).other.length,relation>0?1:0);
+    assert(!trace(rows,Date.parse(time)-1).ambiguous);
+    for(const diff of [{channel:'Other'},{host:'OTHER'},{logon:'0xb42'},{kind:'failed'}]){
+      const unrelated=trace(m.merge(sample.rows,[{...again,...diff}]).rows);
+      assert(!unrelated.ambiguous);
+      assert.equal(unrelated.candidates,1);
+    }
+  }
+});
+test('history includes only strictly earlier logins, independent of ties and retry order',()=>{
+  const base=sample.rows[47];
+  const prior=['2025-12-29','2025-12-30'].map((day,i)=>({...base,
+    record:String(i),source:'192.0.2.20',time:day+'T04:00:00.000Z'}));
+  const tied={...base,record:'9800',source:'192.0.2.20'};
+  const later={...base,record:'9810',time:'2026-01-01T03:45:00.001Z',source:'192.0.2.100'};
+  for(const group of [[tied,base],[base,tied]]){
+    const events=[...prior,...group];
+    assert.equal(m.investigate(events).length,0);
+    const alerts=m.investigate([...events,later]);
+    assert.equal(alerts.length,1);
+    assert.equal(alerts[0].history.count,4);
+    assert.equal(alerts[0].history.days,3);
+    assert(alerts[0].history.examples.every(r=>r.time<later.time));
+    const retried=m.merge(events,events.slice().reverse()).rows;
+    assert.equal(m.investigate(retried).length,0);
+  }
+});
+test('same-millisecond failures cannot leak into the next sign-in',()=>{
+  const login=sample.rows[47],failed={...sample.rows[0],time:login.time};
+  const later={...login,record:'9090',time:'2026-01-01T03:45:00.001Z'};
+  for(const group of [[failed,login],[login,failed]]){
+    assert.deepEqual(m.investigate([...group,later]),[]);
+    const before=sample.rows[0];
+    const leads=m.investigate([before,...group,later]);
+    assert.equal(leads.length,1);
+    assert.deepEqual(leads[0].evidence,[before,login]);
+    for(const diff of [{host:'OTHER'},{account:'OTHER\\demo-user'},{source:'192.0.2.19'}]){
+      const different=group.map(r=>r===login?{...r,...diff}:r);
+      assert.deepEqual(m.investigate([...different,later])[0].evidence,[failed,later]);
+    }
+  }
+});
+test('a log service boundary tied with a sign-in never depends on channel sort order',()=>{
+  const [anchor,action]=sample.rows.slice(47,49), attempt=sample.rows[0];
+  for(const [kind,code] of [['start',6005],['stop',6006]]){
+    const stop={...attempt,kind,code,host:anchor.host,channel:'System',time:anchor.time};
+    for(const tied of [[anchor,stop],[stop,anchor]]){
+      assert.equal(m.investigate([attempt,...tied,action]).length,0);
+    }
+    const review=reviewManual(anchor,[stop,action]);
+    assert(review.interrupted);
+    assert.deepEqual(review.steps.map(s=>s.basis),['loginFact']);
+    assert.equal(m.investigate([attempt,{...stop,host:'OTHER'},anchor]).length,1);
+    const later={...anchor,time:'2026-01-01T03:45:02.000Z'};
+    const newAttempt={...attempt,time:'2026-01-01T03:45:01.000Z'};
+    assert.deepEqual(m.investigate([attempt,anchor,stop,newAttempt,later])[0].evidence,[newAttempt,later]);
+  }
+});
+test('manual review needs an account for local activity and possible connections',()=>{
+  const anchor=sample.rows[47], rest=sample.rows.slice(48,53);
+  for(const account of ['',' ','-',' - ']){
+    const review=reviewManual({...anchor,account},rest.map(r=>({...r,account})));
+    assert(review.missingAccount);
+    assert.deepEqual(review.steps.map(s=>s.basis),['loginFact','timeOnly']);
+    assert.equal(review.candidates,0);
+  }
+  const actor={...rest[0],account:' '+anchor.account.toUpperCase()+' '};
+  assert.deepEqual(m.findings(reviewManual(anchor,[actor])).local.map(s=>s.r),[actor]);
+});
+test('a prior outbound event may rule out a pair without appearing as session evidence',()=>{
+  const anchor=sample.rows[47];
+  const link={...sample.rows[50],time:'2026-01-01T03:45:01.000Z'};
+  const login={...sample.rows[51],time:'2026-01-01T03:45:02.000Z'};
+  for(const offset of [-3001,-3000,-1,0,1]){
+    const previous={...link,record:'881',host:'OTHER',time:new Date(Date.parse(anchor.time)+offset).toISOString()};
+    const rows=[previous,link,login,sample.rows[52]];
+    const review=reviewManual(anchor,rows);
+    assert.equal(review.uncertainLink,offset>=-3000);
+    assert.equal(review.candidates,offset>=-3000?0:1);
+    assert.equal(m.findings(review).other.length,review.candidates);
+    assert(!review.steps.some(s=>s.r===previous));
+    assert.equal(reviewManual(anchor,rows,Date.parse(login.time)-1).uncertainLink,false);
+  }
+  const earlier={...link,time:'2026-01-01T03:44:59.000Z'};
+  assert.equal(reviewManual(anchor,[earlier,login]).candidates,0);
+});
+test('peer interruption is disclosed only for a linked PC and only once visible',()=>{
+  const login=sample.rows[51];
+  const stop={...sample.rows[0],channel:'System',kind:'stop',code:6006,host:login.host,
+    time:'2026-01-01T03:54:00.000Z'};
+  const rows=m.merge(sample.rows,[stop]).rows;
+  assert(!trace(rows,Date.parse(stop.time)-1).peerInterrupted);
+  assert(trace(rows,Date.parse(stop.time)).peerInterrupted);
+  const review=trace(rows);
+  assert(!review.interrupted);
+  assert.equal(review.candidates,1);
+  assert.equal(m.findings(review).other.length,0);
+  assert(!trace(m.merge(sample.rows,[{...stop,host:'OTHER'}]).rows).peerInterrupted);
+});
+test('time-only Defender context also checks the provider, category and event code',()=>{
+  const event=sample.rows[49];
+  for(const [kind,code] of [['protection',5001],['restored',5000],['threat',1116]]){
+    const nearby=changes=>m.findings(reviewManual(sample.rows[47],[{...event,kind,code,...changes}])).nearby;
+    assert.equal(nearby({}).length,1);
+    assert.equal(nearby({code:999}).length,0);
+    assert.equal(nearby({channel:'Other'}).length,0);
+  }
+});
 test('review distinguishes local session evidence, timing and possible cross-device activity',()=>{
   const review=trace();
   assert.equal(review.failed,47);
@@ -259,6 +414,45 @@ function changedNames(n=20,source='watcher'){
     time:new Date(Date.parse(sample.rows[0].time)+i*1000).toISOString()}));
 }
 const suffixLeads=rows=>m.investigate(rows).filter(r=>r.rule==='suffix');
+test('file comparison is isolated, time-bounded and does not label checksums as critical',()=>{
+  const s=m.fileDemo();
+  assert.equal(s.rows.length,40);
+  assert.deepEqual(m.investigate(s.rows.slice(0,39)).map(a=>a.rule),['burst']);
+  const all=m.investigate(s.rows);
+  assert.deepEqual(all.map(a=>a.priority.score),[25,85,25]);
+  assert.deepEqual(all[1].fileWindow,{paths:20,folders:3,types:2,suffix:'locked'});
+  assert.deepEqual(all[1].evidence,s.rows.slice(20));
+  assert.deepEqual(all[2].evidence,s.rows.slice(0,20));
+  assert.equal(m.demo().rows.length,54);
+  assert.doesNotMatch(JSON.stringify(m.brief(s.hosts,s.rows,all)),/locked|sha256sum|LAB-01|fileWindow/);
+});
+test('file counts reflect the full window at the trigger, not the 20 examples or later data',()=>{
+  const rows=changedNames(60).map((r,i)=>i<50?{...r,detail:r.detail.replace(/Test.\d/,'Test/1')}:r);
+  const leads=suffixLeads(rows);
+  assert.equal(leads.length,1);
+  assert.equal(leads[0].r,rows[50]);
+  assert.equal(leads[0].evidence.length,20);
+  assert.deepEqual(leads[0].fileWindow,{paths:31,folders:2,types:2,suffix:'locked'});
+  assert.deepEqual(leads,suffixLeads(rows.slice(0,51)));
+});
+test('labeled bulk workflows keep observations without treating companion files as critical',()=>{
+  const companions=['md5sum','sha1sum','sha224sum','sha256sum','sha384sum','sha512sum',
+    'sha3-224','sha3-256','sha3-384','sha3-512','blake3','b3sum','minisig'];
+  for(const source of ['watcher','sysmon']){
+    for(const ext of [...companions,'sync','filepart','bak','locked','locked2']){
+      const rows=changedNames(25,source).map((r,i)=>({...r,detail:r.detail.replace('locked',i%2?ext:ext.toUpperCase())}));
+      const stored=m.merge(rows,rows).rows;
+      assert.equal(stored.length,25);
+      const alerts=m.investigate(stored);
+      assert.equal(alerts.some(a=>a.rule==='burst'),source==='watcher',source+' '+ext);
+      assert.equal(alerts.some(a=>a.rule==='suffix'),ext.startsWith('locked'),source+' '+ext);
+    }
+    // A companion in the same folder must not suppress a different signal.
+    const rows=changedNames(21,source);
+    rows[0]={...rows[0],detail:rows[0].detail.replace('locked','minisig')};
+    assert.deepEqual(suffixLeads(rows)[0].evidence,rows.slice(1));
+  }
+});
 test('a suspicious suffix needs twenty different files, two folders and two document types',()=>{
   for(const source of ['sysmon','watcher']){
     const rows=changedNames(20,source);

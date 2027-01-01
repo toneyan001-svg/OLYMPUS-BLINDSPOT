@@ -7,13 +7,15 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let lang='ru',page='overview',mode=native?'local':'demo',scan=false,live=false,folder='',limit=60;
 let host='',kind='',query='',cursor=null,playId=null,toastId,display=[],leads=[],pool=[],detailRows=[];
 if(publicDemo){
-  const selected=new URLSearchParams(location.search).get('lang')||navigator.language.slice(0,2);
+  const selected=new URLSearchParams(location.search).get('lang')||document.documentElement.dataset.language||navigator.language.slice(0,2);
   lang=['ru','hy'].includes(selected)?selected:'en';
   $('lang').value=lang;
   $('open').remove();$('input').remove();
 }
 const empty=()=>({hosts:[],rows:[],gap:false});
-const sessions={demo:Model.demo(),local:empty(),data:empty(),archive:empty()};
+let fileExample=!native&&(new URLSearchParams(location.search).get('case')==='files'||document.documentElement.hasAttribute('data-file-example'));
+if(fileExample)page='alerts';
+const sessions={demo:fileExample?Model.fileDemo():Model.demo(),local:empty(),data:empty(),archive:empty()};
 const session=()=>sessions[mode];
 const t=k=>messages[k]?.[['ru','en','hy'].indexOf(lang)]||k;
 const label=k=>({start:'System',protection:'Defender',usb:'USB',file:'Sysmon · 11'}[k]||t(k));
@@ -95,6 +97,11 @@ function render(){
   if(page==='files') html=(mode==='local'?'<div class="panel pad stack"><div class="row spread"><h2>File Watcher</h2>'+btn(folder?'unwatch':'watch',t(folder?'unwatch':'watch'))+'</div><p class="muted break">'+esc(folder||t('watchText'))+'</p></div>':'')+eventPanel(limit);
   if(page==='reports')html='<div class="panel pad stack"><h2>'+t('snapshot')+'</h2><p class="muted">'+t('saveText')+'</p><div class="row">'+
     (mode!=='demo'&&machines.length?btn('save',t('save'),'primary'):'')+btn('brief',t('briefTitle'),'primary')+btn('report',t('report'))+btn('print',t('print'))+'</div><p class="muted">'+t('briefPolicy')+'</p></div>'+latestCase()+leadPanel(12)+eventPanel(40);
+  if(mode==='demo'&&(page==='files'||(page==='alerts'&&fileExample))){
+    html='<div class="panel pad stack sample-case"><div class="row spread"><h2>'+t('compareFiles')+'</h2>'+
+      btn('fileExample',t(fileExample?'loginExample':'openFiles'),fileExample?'flat':'primary')+'</div>'+
+      '<p class="muted">'+t(fileExample&&cursor===null?'compareHelp':'fileInvite')+'</p></div>'+html;
+  }
   $('content').innerHTML=html;
   if(editing&&$('team-label')){$('team-label').focus({preventScroll:true});$('team-label').setSelectionRange(caret,caret);}
 }
@@ -139,7 +146,7 @@ function eventPanel(n){
   return '<div class="panel">'+head(t('recent')+' · '+display.length,small?btn('timeline',t('show')+' →','flat'):'UTC')+(display.length?display.slice(0,n).map((r,i)=>entry(r,i)).join(''):emptyView())+(!small?more(display.length,n):'')+'</div>';
 }
 const reason=rule=>t(({sequence:'seqText',newSource:'newSourceText',burst:'burstText',suffix:'suffixText',ransom:'ransomText',cleared:'clrText',protection:'proText',threat:'threatText'})[rule]);
-let priorityFirst=false;
+let priorityFirst=fileExample;
 function priorityBadge(a){
   if(!a?.priority)return '';
   const {band,score}=a.priority;
@@ -147,6 +154,7 @@ function priorityBadge(a){
 }
 function explain(a){
   if(!a?.priority)return '';
+  if(a.fileWindow)return '<div class="priority-info">'+priorityBadge(a)+' <b>'+esc(a.r.host)+'</b><p class="muted">'+t('scoreNote')+'</p></div>';
   const p=a.priority, h=a.history;
   const why=a.rule==='sequence'?t('failed')+' × '+(a.evidence.length-1):t(a.rule);
   return '<div class="priority-info">'+priorityBadge(a)+' <b>'+why+' · '+p.points+'</b>'+
@@ -160,7 +168,16 @@ function riskSummary(){
   return '<h2>'+t('priority')+'</h2>'+metrics(Object.entries(counts))+'<p>'+t('scoreNote')+'</p>';
 }
 function leadLabel(a){
+  if(a.fileWindow?.suffix)return t('suffix')+' · .'+esc(a.fileWindow.suffix);
   return a.rule==='sequence'?t('failed')+' × '+(a.evidence.length-1)+' → '+t('remote'):t(a.rule);
+}
+function fileFacts(a){
+  const w=a.fileWindow;
+  if(!w)return '';
+  const counts=[['pathCount',w.paths],...(w.suffix?[['folderCount',w.folders],['typeCount',w.types]]:[]),
+    ['sampleSize',a.evidence.length]];
+  return '<div class="file-facts"><small>'+esc(a.r.channel)+' · '+t('fileWindow')+' · '+stamp(a.r.time)+' UTC</small>'+
+    '<div class="file-counts">'+counts.map(([label,n])=>'<span><b>'+n+'</b>'+t(label)+'</span>').join('')+'</div></div>';
 }
 function leadPanel(n){
   const small=page==='overview'||page==='reports';
@@ -202,6 +219,9 @@ function mapPanel(past){
   const route='<div class="panel">'+head(t('accessPath'),selector)+(mapCase?routePanel(mapCase):emptyView('noChain'))+'</div>';
   return route+'<div class="panel">'+head(t('rawLinks')+' · '+edges.length)+(edges.length?edges.slice(0,limit).map((v,i)=>'<button class="edge" data-edge="'+i+'"><span class="machine">'+icon('pcs')+' '+esc(v.a)+'</span><span class="link">'+esc(v.r.host)+' · ×'+v.count+'</span><span class="machine">'+icon('pcs')+' '+esc(v.b)+'</span></button>').join(''):emptyView())+more(edges.length,limit)+'</div>';
 }
+function noHopText(review){
+  return t(review.unscopedAccount?'localNameOnly':review.anchorReused?'reuseNetwork':'noHop');
+}
 function routePanel(review){
   const {anchor,first,hops,failed}=review;
   const node=(key,name,value,r,what,colour)=>'<button data-mapnode="'+key+'" class="route-node '+colour+'">'+
@@ -211,7 +231,7 @@ function routePanel(review){
   const destinations=hops.slice(0,hopLimit).map(({login},i)=>
     '<div class="branch">'+node(i,'possibleTarget',login.host,login,'pcs','amber')+
     '<button class="flat" data-pair="'+i+'">'+t('showPair')+' ↗︎</button></div>').join('');
-  const caveat=review.uncertainLink?t('uncertainLink'):hops.length?t('hopNote'):t('noHop');
+  const caveat=review.uncertainLink?t('uncertainLink'):hops.length?t('hopNote'):noHopText(review);
   return '<div class="pad stack"><div class="row spread"><span class="break">'+esc(anchor.account)+' · '+t('failed')+' × '+failed+
     '</span>'+btn('mapReview',t('openCase'),'primary')+'</div>'+
     '<div class="route">'+start+'<i aria-hidden="true"></i>'+pc+
@@ -270,7 +290,7 @@ function answers(review,story){
     ['howIn',[story,t('entryUnknown'),review.failed===1?t('singleAttempt'):'']],
     ['whenIn',[review.failed?t('firstFailed')+' · '+stamp(first.time)+' UTC #'+first.record:'',
       t('remote')+' · '+stamp(anchor.time)+' UTC #'+anchor.record]],
-    ['whichPc',[t('remote')+' · '+anchor.host,peers.length?t('possibleHop')+' · '+shortList(peers):t('noHop'),
+    ['whichPc',[t('remote')+' · '+anchor.host,peers.length?t('possibleHop')+' · '+shortList(peers):noHopText(review),
       review.uncertainLink?t('uncertainLink'):'']],
     ['whatDone',[actions(local,t('sameSession'))||t('noAction'),actions(other,t('peerActivity')),timing,t('unknown')]],
     ['nextAction',checks]
@@ -284,7 +304,8 @@ function caseNotes(review,interactive){
   const fields={pc:anchor.host,ip:anchor.source,user:anchor.account,count:review.failed};
   if(lang==='ru')fields.attempts=({one:'неудачную попытку',few:'неудачные попытки',many:'неудачных попыток'})[new Intl.PluralRules('ru').select(review.failed)];
   const story=review.failed===0?[t('remote'),anchor.host,anchor.account,anchor.source].join(' · '):t('signInStory').replace(/\{(pc|ip|user|count|attempts)\}/g,(_,key)=>fields[key]);
-  const hints=[!anchor.logon?t('noLogon'):'',review.interrupted?t('stoppedTrace'):'',
+  const hints=[!anchor.logon?t('noLogon'):'',review.missingAccount?t('missingAccount'):'',
+    review.interrupted?t('stoppedTrace'):'',review.peerInterrupted?t('stoppedPeer'):'',
     review.ambiguous?t('reusedLogon'):''].filter(Boolean);
   const shown=steps.slice(0,60);
   const records=shown.map(({r,basis},i)=>{
@@ -315,7 +336,8 @@ function showLead(lead){
   detailRows=lead.evidence;
   selectedReview=Model.follow(pool,lead,cursor);
   const action=selectedReview?'<div class="review-action">'+btn('follow',t('follow'),'primary')+'</div>':'';
-  modal(leadLabel(lead),explain(lead)+'<p class="pad">'+reason(lead.rule)+'</p>'+action+'<h3>'+t('basis')+'</h3>'+detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="muted pad">'+t('unknown')+'</p>');
+  modal(leadLabel(lead),explain(lead)+fileFacts(lead)+'<p class="pad">'+reason(lead.rule)+'</p>'+action+'<h3>'+t('basis')+'</h3>'+detailRows.map((r,i)=>entry(r,i,'evidence')).join('')+'<p class="muted pad">'+t('unknown')+'</p>');
+  $('detail').scrollTop=0;
 }
 function halt(){ clearInterval(playId);playId=null; }
 function reset(){
@@ -331,6 +353,13 @@ function go(k){
 function switchMode(k){
   if(k!=='local'&&k!=='archive'){live=false;if(folder)send('stop');}
   mode=k;reset();go('overview');
+}
+function loadExample(files){
+  if(mode!=='demo')return;
+  fileExample=files;
+  sessions.demo=files?Model.fileDemo():Model.demo();
+  priorityFirst=files;
+  reset();go(files?'alerts':'map');
 }
 function run(){
   if(!native||scan||!['local','archive'].includes(mode))return;
@@ -420,6 +449,7 @@ function reportShell(title,scope,body){
     .trace-step b,.trace-step span{display:block}.trace-step{border-left:3px solid #397a78;margin:8px 0;background:#f2f7f8}
     .answers article{padding:10px 0}.answers h3 span{color:#087967;margin-right:6px}.answers p{margin:4px 0 0}
     .rank{font-weight:700;color:#843a08}.priority-info{padding:12px;background:#f4f7fb;border-left:3px solid #087967}
+    .file-counts{display:flex;flex-wrap:wrap;gap:16px}.file-counts b{margin-right:6px}
     .story ul{padding-left:22px}.story li+li{margin-top:6px}
     footer{border-top:1px solid #b6c7cf;margin-top:34px;padding:16px 0;color:#526876;font-size:13px}
     @media print{body{margin:0;padding:0}table{font-size:9px}th,td{padding:5px}.metrics div{padding:8px}}
@@ -489,7 +519,7 @@ function report(){
   const body=($('banner').textContent?'<div class="notice">'+esc($('banner').textContent)+'</div>':'')+
     metrics([['pcs',selected.length],['inTable',display.length],['leads',leads.length]])+
     riskSummary()+deliverySection(true)+latestCase()+'<h2>'+t('leads')+' · '+leads.length+'</h2><p>'+t('context')+'</p>'+
-    (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+priorityBadge(a)+' · '+reason(a.rule)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
+    (leads.length?leads.map(a=>'<article><b>'+stamp(a.r.time)+' UTC · '+esc(a.r.host)+' · '+leadLabel(a)+'</b><br>'+priorityBadge(a)+' · '+reason(a.rule)+fileFacts(a)+'<small>'+a.evidence.map(r=>esc(r.channel+' #'+r.record)).join(', ')+'</small></article>').join(''):t('quiet'))+
     '<h2>'+t('coverage')+'</h2><p>'+t('coverageText')+'</p>'+selected.map(coverage).join('')+
     '<h2>'+t('events')+' · '+display.length+'</h2><table><thead><tr>'+['UTC','pc','events','user','logon','source','sourcePort','dest','detail','channel'].map(k=>'<th>'+t(k)+'</th>').join('')+'</tr></thead><tbody>'+
     display.map(r=>'<tr>'+[stamp(r.time),r.host,t(r.kind),r.account,r.logon,r.source,r.sourcePort,r.dest,r.detail,r.channel+' '+r.code+' #'+r.record].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
@@ -521,6 +551,7 @@ document.addEventListener('click',e=>{
   if('edge' in d)return showRow(edges[d.edge].r);
   if('evidence' in d)return showRow(detailRows[d.evidence]);
   switch(d.action){
+    case 'fileExample':loadExample(!fileExample);break;
     case 'order':priorityFirst=!priorityFirst;render();break;
     case 'saveCase':
       if(selectedReview){
@@ -547,7 +578,7 @@ document.addEventListener('click',e=>{
 $('switch').onclick=()=>switchMode(mode==='local'||!native?'demo':'local');
 if(publicDemo){
   $('tour').onclick=()=>{
-    reset();go('map');
+    loadExample(false);
     if(mapCase){selectedReview=mapCase;showReview();}
   };
 }else{

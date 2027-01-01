@@ -20,7 +20,8 @@ page=page.replace('<!--OLYMPUS_MARK-->',mark)
 page=page.replace('<!--OLYMPUS_ICON-->','data:image/svg+xml;base64,'+base64.b64encode(source).decode('ascii'))
 page=page.replace('/*REPORT_MARK*/""',json.dumps(mark))
 if '--demo' in sys.argv:
-    page=page.replace('<html lang="ru">','<html lang="en" data-tour>')
+    tour='data-tour data-file-example data-language="ru"' if '--file-example' in sys.argv else 'data-tour'
+    page=page.replace('<html lang="ru">','<html lang="en" '+tour+'>')
     page=page.replace('<title>BLINDSPOT</title>',"""<title>BLINDSPOT · Windows incident replay demo</title>
 <meta name="description" content="Replay 47 sign-in failures, a remote logon and a possible second host. Explore a synthetic Windows investigation in English, Armenian or Russian.">
 <meta property="og:title" content="BLINDSPOT · Replay a Windows incident">

@@ -141,7 +141,7 @@ jobs:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT' &&
-      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 5')
+      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 6')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -199,7 +199,13 @@ jobs:
 
           [Investigate 47 failed sign-ins in the browser](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/) · [Русский](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy)
 
-          **Beta 5** rejects impossible UTC dates, counts repeat file notifications consistently and separates common checksum and signature files from suspicious suffix alerts. Archive tests cover 35 simulated UTC days and 140,000 distinct events with delayed deliveries and retries.
+          ### What changed in Beta 6
+
+          - **Session review.** Identical local usernames on two PCs are no longer enough to suggest a connection. A reused sign-in ID stops attribution to the earlier session. The timeline treats simultaneous events consistently and flags interruptions in logging.
+          - **File review.** [Compare two bulk renames](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en&case=files) using 40 synthetic events. See which paths, folders and file types triggered a review in a 30-second window. Counts cover the full matching set even when the report shows only 20 examples.
+          - **Reports.** The technical report includes file counts. The management summary omits filenames, extensions and device names. Matching a filename pattern alone cannot establish a compromise.
+
+          [Сравнить два переименования](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru&case=files) · [Համեմատել երկու անվանափոխություն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy&case=files)
 
           GitHub build provenance is available for all six downloads. The Windows executables still lack an Authenticode publisher signature.
 
@@ -211,12 +217,12 @@ jobs:
           echo "[Build provenance]($PROVENANCE_URL) · [Verify a download](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/SIGNING.md)" >> notes.md
           echo >> notes.md
           echo "[Инструкция на русском](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/LAN-RU.md) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
-          gh release create v0.3.0-beta.5 --prerelease --target "$GITHUB_SHA" \
-            --title "BLINDSPOT 0.3.0 Public Beta 5" --notes-file notes.md \
+          gh release create v0.3.0-beta.6 --prerelease --target "$GITHUB_SHA" \
+            --title "BLINDSPOT 0.3.0 Public Beta 6" --notes-file notes.md \
             BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html *.zip SHA256SUMS.txt
           mkdir downloaded
-          gh release download v0.3.0-beta.5 --dir downloaded
+          gh release download v0.3.0-beta.6 --dir downloaded
           (cd downloaded && sha256sum --strict --check ../SHA256SUMS.txt)
           cmp SHA256SUMS.txt downloaded/SHA256SUMS.txt
-          test "$(gh release view v0.3.0-beta.5 --json isPrerelease --jq .isPrerelease)" = "true"
+          test "$(gh release view v0.3.0-beta.6 --json isPrerelease --jq .isPrerelease)" = "true"
           echo "Verified prerelease downloads from $GITHUB_SHA"

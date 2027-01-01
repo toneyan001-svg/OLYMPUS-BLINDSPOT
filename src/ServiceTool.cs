@@ -8,11 +8,11 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("BLINDSPOT Audit Service")]
 [assembly: AssemblyCompany("OLYMPUS")]
-[assembly: AssemblyVersion("0.3.0.5")]
+[assembly: AssemblyVersion("0.3.0.6")]
 
 namespace Olympus {
     internal static class ServiceTool {
-        const string Title="BLINDSPOT Audit • Beta 5";
+        const string Title="BLINDSPOT Audit • Beta 6";
         static string T(string ru,string en,string hy) {
             string lang=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             return lang=="ru"?ru:lang=="hy"?hy:en;

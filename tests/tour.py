@@ -37,7 +37,7 @@ with sync_playwright() as p:
             page.goto(page_file.as_uri()+'?lang='+language)
             assert el('#lang').input_value()==language
             assert el('.brand small').text_content()=='OLYMPUS'
-            assert el('.foot .muted').text_content()=='v0.3.0 β5'
+            assert el('.foot .muted').text_content()=='v0.3.0 β6'
             assert el('aside').text_content().count('OLYMPUS')==1
             assert 'OLYMPUS.AM' not in el('body').inner_text()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -47,6 +47,25 @@ with sync_playwright() as p:
             el('dialog [data-action=close]').click()
             assert el('[data-pair]').count()==1
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            el('nav [data-action=files]').click()
+            el('[data-action=fileExample]').click()
+            assert el('#stats strong').all_inner_texts()[:3]==['1','40','3']
+            assert '.locked' in el('.lead').first.inner_text()
+            el('.lead').first.click()
+            assert el('dialog .file-counts b').all_inner_texts()==['20','3','2','20']
+            assert el('dialog [data-evidence]').count()==20
+            assert page.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1")
+            el('dialog [data-evidence]').first.click()
+            assert '.locked' in el('dialog dd').last.inner_text()
+            el('dialog [data-action=close]').click()
+            el('[data-action=fileExample]').click()
+            assert el('[data-pair]').count()==1
+    page.goto(page_file.as_uri()+'?lang=ru&case=files')
+    assert el('.lead').count()==3
+    page.evaluate("cursor=Date.parse('2026-01-01T09:01:18.999Z');render()")
+    assert el('.lead').count()==1 and '.locked' not in el('#content').inner_text()
+    el('#tour').click()
+    assert el('dialog .answers article').count()==5
     assert not errors, errors
     browser.close()
     print('Public demo OK: synthetic case, 3 languages, desktop, mobile, no uploads.')

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("BLINDSPOT Agent")]
 [assembly: AssemblyCompany("OLYMPUS")]
-[assembly: AssemblyVersion("0.3.0.5")]
+[assembly: AssemblyVersion("0.3.0.6")]
 
 namespace Olympus {
     internal sealed partial class Agent:Form {
@@ -70,12 +70,12 @@ namespace Olympus {
             scan=collect;upload=send;
             store=profile;
             signIn=new SignIn(profile,hive);
-            Text="BLINDSPOT Agent 0.3.0 Beta 5";StartPosition=FormStartPosition.CenterScreen;
+            Text="BLINDSPOT Agent 0.3.0 Beta 6";StartPosition=FormStartPosition.CenterScreen;
             FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
             BackColor=Color.FromArgb(10,16,25);ClientSize=new Size(590,502);
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Place(new Label{Text="BLINDSPOT  /  AGENT"},24,20,374,38,18,mint);
-            Place(new Label{Text="OLYMPUS     •     0.3.0 BETA 4     /     WINDOWS"},26,59,480,23,9,muted);
+            Place(new Label{Text="OLYMPUS     •     0.3.0 BETA 6     /     WINDOWS"},26,59,480,23,9,muted);
             Place(locale,428,23,134,30,10,Color.White);
             locale.DropDownStyle=ComboBoxStyle.DropDownList;locale.BackColor=Color.FromArgb(27,42,58);
             locale.Items.AddRange(new object[]{"Русский","English","Հայերեն"});locale.SelectedIndex=0;

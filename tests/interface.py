@@ -49,6 +49,42 @@ with sync_playwright() as p:
         assert el('dialog .trace-step .amber').count()==2
         assert 'PC-03' in el('dialog').inner_text() and 'SERVER-01' in el('dialog').inner_text()
         assert page.evaluate("document.querySelector('dialog').textContent.includes(t('hopNote'))")
+        # Exercise both the interactive dialog and printable case notes.
+        assert page.evaluate("""()=>{
+          const sample=Model.demo(),anchor=sample.rows[47],other=sample.rows[51];
+          const stop={...sample.rows[0],kind:'stop',code:6006,channel:'System',
+            host:other.host,time:'2026-01-01T03:54:00.000Z'};
+          const rows=Model.merge(sample.rows,[stop]).rows;
+          const lead=Model.investigate(rows).find(a=>a.rule==='sequence');
+          const review=Model.follow(rows,lead);
+          const early=Model.follow(rows,lead,Date.parse(stop.time)-1);
+          const blank={...anchor,account:' - '};
+          const manual=Model.follow([blank,{...sample.rows[48],account:' - '}],
+            {r:blank,rule:'manual',evidence:[blank]});
+          return [false,true].every(interactive=>{
+            const actual=caseNotes(review,interactive);
+            const unknown=caseNotes(manual,interactive);
+            return actual.includes(t('stoppedPeer'))&&!actual.includes('budget.xlsx')&&
+              !caseNotes(early,interactive).includes(t('stoppedPeer'))&&
+              unknown.includes(t('missingAccount'))&&!unknown.includes('viewer.exe')&&
+              !unknown.includes('undefined');
+          });
+        }""")
+        # Scope and ID reuse must be visible on the map and in both note formats.
+        assert page.evaluate("""()=>{
+          const data=Model.demo();
+          const local=data.rows.map(r=>({...r,account:'demo-user'}));
+          const again={...data.rows[47],kind:'login',record:'99003',time:data.rows[50].time};
+          const reused=Model.merge(data.rows,[again]).rows;
+          return [[local,'localNameOnly'],[reused,'reuseNetwork']].every(([rows,key])=>{
+            const lead=Model.investigate(rows).find(a=>a.rule==='sequence');
+            const review=Model.follow(rows,lead);
+            const views=[routePanel(review),caseNotes(review,true),caseNotes(review,false)];
+            return t(key)&&t(key)!==key&&views.every(v=>v.includes(t(key))&&!v.includes('SERVER-01')&&
+              !v.includes('budget.xlsx')&&!v.includes('undefined'))&&
+              views.slice(1).every(v=>v.includes('viewer.exe'));
+          });
+        }""")
         # A second local sign-in must suppress subsequent attribution on disk
         # as well as in the review dialog, in each translation.
         assert page.evaluate("""()=>{
@@ -186,6 +222,17 @@ with sync_playwright() as p:
     page.wait_for_selector('#toast')
     assert el('#stats strong').all_inner_texts()[0]=='10'
 
+    # The two file batches must stay separate from the imported and live data.
+    page.goto(viewer.as_uri()+'?case=files')
+    assert el('.lead').count()==3
+    el('nav [data-action=reports]').click()
+    with page.expect_download() as download: el('[data-action=report]').click()
+    report=Path(download.value.path()).read_text(encoding='utf-8')
+    assert 'class="file-facts"' in report and '.locked' in report and '.sha256sum' in report
+    with page.expect_download() as download: el('[data-action=brief]').click()
+    brief=Path(download.value.path()).read_text(encoding='utf-8')
+    assert not any(word in brief for word in ('LAB-01','.locked','.sha256sum','item-01','class="file-facts"'))
+    page.goto(viewer.as_uri())
     # Exercise the same bridge contract as the embedded Windows view.
     page.add_init_script("""window.chrome=window.chrome||{};
       window.chrome.webview={addEventListener:(k,f)=>window.receive=f,postMessage:m=>window.request=m};""")
