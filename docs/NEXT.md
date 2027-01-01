@@ -22,7 +22,7 @@ Check [GitHub provenance and signing boundaries](SIGNING.md) for each release fi
 
 ## Beta 3 verification
 
-Check [the new controls](BETA3.md) with the synthetic case. The workflow now checks the archive and parser on Windows Server 2022 and 2025 runners and exercises the viewer and hosted tour separately. Verify the ten-agent archive count and the independent queue tests. The physical LAN, reboot, signing, independent review and license decisions below remain open. Reconcile the scoring thresholds against a labeled set of permitted work before claiming any field precision.
+Check [the new controls](BETA3.md) with the synthetic case. The workflow now checks the archive and parser on Windows Server 2022 and 2025 runners and exercises the viewer and hosted tour separately. Verify the ten-agent archive count and the independent queue tests. The physical LAN, reboot, signing and independent review checks below remain open. Reconcile the scoring thresholds against a labeled set of permitted work before claiming any field precision.
 
 ## Changes after Beta 1
 
@@ -47,6 +47,6 @@ The [pre-beta Windows run](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/a
 1. Run the pre-sign-in test in [SERVICE.md](SERVICE.md) with a second isolated receiver and a real Windows reboot. Check decline, service account access, no sign-in, disconnect, restart and explicit removal. Use a disposable Windows VM with a dedicated test account. Verify actual sign-out and sign-in, visible startup after consent, receiver unavailable at login, successful retry, disabling startup, and uninstall. Repeat with a non-ASCII path and different display scaling.
 2. Exercise the packaged programs on ten separately isolated Windows clients with synthetic activity and a private IPv4 receiver. Check distinct invitations, offline use, IP changes, power interruptions and receiver restart. Track duplicates, reported gaps, recovery time and resource use for 24–72 hours. Compare against the known input within the retention budget. Do not remove production timeouts or weaken assertions.
 3. Extend the existing labeled synthetic false-positive tests to include diverse permitted bulk renaming and file sync workflows. Measure errors per scenario, and do not treat the small test set as field accuracy. Keep names, paths and detailed timelines out of management summaries. Retain source logs separately. Never upload invitations, private profiles, personal events or signing keys.
-4. Before a stable release, resolve signing and licensing with the owner. The current builds are unsigned. The repository does not yet specify an open-source license.
+4. Before a stable release, resolve signing with the owner. Current builds are unsigned. Verify that release packages include the [Apache 2.0 license](../LICENSE), [NOTICE](../NOTICE) and applicable third-party notices.
 
 Run `python -m unittest` and `node --test tests/model.test.js`. Bundle the offline viewer and run `python tests/interface.py` with Playwright and Chromium. See [build instructions](../README.md#build-and-test) for the .NET Framework 4.8 and WebView2 checks. The offline viewer soak test does not exercise TLS, Windows sign-in or DPAPI. The [Russian LAN guide](LAN-RU.md) explains first use and recovery.

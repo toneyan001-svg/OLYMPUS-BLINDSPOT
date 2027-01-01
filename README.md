@@ -1,6 +1,6 @@
 <img src="ui/mark.svg" width="60" height="60" alt="">
 
-[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[License status](#license-status)
+[Olympus projects](https://github.com/toneyan001-svg/toneyan001-svg/blob/main/PROJECTS.md)　·　[Founder](https://github.com/toneyan001-svg)　·　[Apache 2.0](LICENSE)
 
 # OLYMPUS BLINDSPOT
 
@@ -160,7 +160,11 @@ Only `failed` and `remote` participate in the current rule. Other kinds appear o
 
 ## License status
 
-The original BLINDSPOT code has no open-source license yet. GitHub’s terms govern viewing and forking on GitHub. Please obtain permission before redistributing the original code or incorporating it into another product. Third-party components retain their own licenses. The application includes WebView2 notices.
+The original OLYMPUS BLINDSPOT code is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+
+When redistributing BLINDSPOT, include the license, retain the applicable notices and identify modified files. The license grants no general right to use the Olympus trademarks.
+
+Third-party components retain their own licenses. Windows builds include the Microsoft WebView2 license and notices.
 
 ## Target capabilities and roadmap
 
@@ -200,4 +204,4 @@ The first Windows acceptance test will use ten authorized computers on an isolat
 7. Build interactive incident replay and network mapping.
 8. Test security, performance, failure recovery and resource use.
 9. Package and verify the Windows installer.
-10. Publish an international release with documentation and a license.
+10. Publish an international release with documentation, the Apache 2.0 license and applicable notices.
