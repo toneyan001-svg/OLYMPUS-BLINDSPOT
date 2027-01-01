@@ -36,8 +36,12 @@ if '--demo' in sys.argv:
 # Keep the full texts in the standalone HTML, including offline copies.
 legal = '\n'.join((base.parent / name).read_text(encoding='utf-8')
                   for name in ('LICENSE', 'NOTICE'))
-page = page.replace('</body></html>', '<template id="olympus-notices"><pre>' +
-                    escape(legal) + '</pre></template></body></html>')
+# Report exports also contain closing HTML inside the application script.
+body, closing, tail = page.rpartition('</body></html>')
+if not closing or tail.strip():
+    raise ValueError('Missing final HTML boundary')
+page = (body + '<template id="olympus-notices"><pre>' + escape(legal) +
+        '</pre></template>' + closing + tail)
 out=Path(sys.argv[1])
 out.parent.mkdir(exist_ok=True,parents=True)
 out.write_bytes(page.encode('utf-8'))
