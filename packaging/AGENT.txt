@@ -1,4 +1,4 @@
-BLINDSPOT Agent 0.3.0 Public Beta 6
+BLINDSPOT Agent 1.0.0
 Windows x64  •  .NET Framework 4.8  •  LAN TCP 47731
 
 RU

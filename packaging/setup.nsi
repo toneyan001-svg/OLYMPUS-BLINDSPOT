@@ -1,7 +1,7 @@
 ﻿Unicode true
 !include "MUI2.nsh"
-Name "BLINDSPOT 0.3.0 Public Beta 6"
-OutFile "..\build\BlindSpot-0.3.0-Setup.exe"
+Name "BLINDSPOT 1.0.0"
+OutFile "..\build\BlindSpot-1.0.0-Setup.exe"
 RequestExecutionLevel user
 !ifdef BLINDSPOT_SIGN
   ; makensis runs relative to this script. Fail compilation on any signing error.
@@ -10,11 +10,11 @@ RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\OlympusBlindSpot"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.3.0.6"
+VIProductVersion "1.0.0.0"
 VIAddVersionKey "ProductName" "BLINDSPOT"
-VIAddVersionKey "FileDescription" "BLINDSPOT 0.3.0 Public Beta 6 x64 Setup"
-VIAddVersionKey "FileVersion" "0.3.0.6"
-VIAddVersionKey "LegalCopyright" "OLYMPUS.AM"
+VIAddVersionKey "FileDescription" "BLINDSPOT 1.0.0 x64 Setup"
+VIAddVersionKey "FileVersion" "1.0.0.0"
+VIAddVersionKey "LegalCopyright" "OLYMPUS"
 !define MUI_ICON "..\build\olympus.ico"
 !define MUI_UNICON "..\build\olympus.ico"
 !insertmacro MUI_PAGE_WELCOME
@@ -105,7 +105,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "BLINDSPOT"
   WriteRegStr HKCU "${KEY}" "Publisher" "OLYMPUS"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.3.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\BlindSpot.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1

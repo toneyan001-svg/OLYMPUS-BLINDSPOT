@@ -168,6 +168,9 @@ namespace Olympus {
                     }
                 }
             }
+            // A late batch can overlap earlier page ranges. Ordering pages by
+            // their final timestamp alone does not put their rows in order.
+            result.rows=result.rows.OrderBy(Millis).ToList();
             return result;
         }
         internal void Erase(){

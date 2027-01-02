@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.0.6")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 [assembly: System.Reflection.AssemblyTitle("BLINDSPOT Snapshot")]
 [assembly: System.Reflection.AssemblyCompany("OLYMPUS")]
 
@@ -50,8 +50,7 @@ namespace Olympus {
                 if(!String.Equals(Path.GetExtension(path),".json",StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException();
                 var data=Export(Collector.Scan(days));
-                using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                using(var writer=new StreamWriter(stream,new UTF8Encoding(false))) writer.Write(data);
+                ExportFile.Save(path,data,false);
                 if(args.Length==0)MessageBox.Show("JSON saved / Снимок сохранён","BLINDSPOT");
                 return 0;
             } catch(Exception) {

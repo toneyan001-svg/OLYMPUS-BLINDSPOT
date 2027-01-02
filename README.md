@@ -4,7 +4,7 @@
 
 # OLYMPUS BLINDSPOT
 
-[![Latest version](https://img.shields.io/github/v/release/toneyan001-svg/OLYMPUS-BLINDSPOT?include_prereleases&sort=date&label=release&color=a62d44)](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases) [![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-43556b)](LICENSE) [![Windows checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml)
+[![Latest version](https://img.shields.io/github/v/release/toneyan001-svg/OLYMPUS-BLINDSPOT?sort=date&label=release&color=a62d44)](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases) [![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-43556b)](LICENSE) [![Windows checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml)
 
 **47 failed sign-ins. One successful remote login. What happened next?**
 
@@ -20,9 +20,15 @@ BLINDSPOT helps Windows administrators replay events across PCs, check what the 
 2. Compare the process in the same session with the nearby Defender event. Only one has a matching session ID.
 3. Close the review and select **Compare records** on the dashed link to SERVER-01. Rewind to 03:45 UTC. What evidence remains?
 
-**0.3.0 Public Beta 6** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). Windows test builds are unsigned. [Verify the GitHub build origin and SHA-256 before running a download](docs/SIGNING.md). Use an isolated, authorized network.
+**1.0.0** · Windows x64 · English, Russian and Armenian. [See the scoring rules, private reports, optional SQLite archive and notifications](docs/BETA3.md). The Windows binaries have no Authenticode publisher signature. [Verify the GitHub build origin and SHA-256 before running a download](docs/SIGNING.md). Use an isolated, authorized network.
 
-### New in Beta 6
+### What changed in 1.0.0
+
+**Keep the replay time while switching PCs.** Pause on an event and change the host filter. Later events stay out of the investigation until you advance the clock. Delayed workstation batches add records without replacing newer coverage checks.
+
+**Protect previous exports.** The Windows console completes a temporary file before replacing an existing report. The standalone snapshot tool only creates new files. A normal exit with saved history enabled now drains pending file activity before closing.
+
+The stable release covers the Windows desktop console, local snapshots and the offline viewer. The optional LAN agent remains for controlled evaluation. The separate pre-sign-in lab service is excluded. See [validation and limits](docs/VALIDATION.md).
 
 **Review a sign-in.** Two PCs can have the same local username. BLINDSPOT now requires a shared account scope before suggesting a link across computers. It also stops assigning new activity to a session when another sign-in reuses its ID. A possible connection still requires independent confirmation.
 
@@ -36,11 +42,11 @@ If the demo leaves you with a question, [share feedback](https://github.com/tone
 
 [По-русски — как подключить 10 ПК и проверить доставку аудита](docs/LAN-RU.md) · [План и критерии проверки](docs/PLAN-RU.md)
 
-**[Download a public beta from GitHub Releases](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases)**. For the administrator PC choose `BlindSpot-0.3.0-Setup.exe`. On each authorized workstation use `BlindSpotAgent.exe` from the same prerelease. Check the SHA-256 for each download against that release’s `SHA256SUMS.txt`. The files are unsigned. Use a test network. Ten processes on one isolated Windows runner do not establish reliability on ten physical PCs.
+**[Download BLINDSPOT 1.0.0 for Windows x64](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases/tag/v1.0.0)**. For the administrator PC choose `BlindSpot-1.0.0-Setup.exe`. On each authorized workstation use `BlindSpotAgent.exe` from the same release. Check the SHA-256 for each download against that release’s `SHA256SUMS.txt`. The files are unsigned. Use a test network. Ten processes on one isolated Windows runner do not establish reliability on ten physical PCs.
 
 For an interim build, open the latest successful [Windows desktop checks](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/actions/workflows/windows.yml) run and download the Windows x64 artifact (GitHub login, 14-day retention). Extract the archive and choose either the installer or the portable app folder. Alternatively, build from source below. Run `BlindSpot.exe` as a standard user on an authorized PC. Windows 10/11 x64 with .NET Framework 4.8 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) are the initial targets. A graphical desktop is required. Windows Server compatibility has not been established.
 
-For workstations only, download **BlindSpotAgent-0.3.0-Windows-x64** from the same run. This smaller archive includes the directly tested agent and `AGENT.txt`. The main **BlindSpot-0.3.0-Windows-x64** archive includes the per-user installer, portable console and the identical agent. Compare `Get-FileHash .\BlindSpotAgent.exe -Algorithm SHA256` or `Get-FileHash .\BlindSpot-0.3.0-Setup.exe -Algorithm SHA256` with the selected run’s installation step. Each archive also contains `SHA256SUMS.txt` for local integrity checks. The binaries are unsigned.
+For workstations only, download **BlindSpotAgent-1.0.0-Windows-x64** from the same run. This smaller archive includes the directly tested agent and `AGENT.txt`. The main **BlindSpot-1.0.0-Windows-x64** archive includes the per-user installer, portable console and the identical agent. Compare `Get-FileHash .\BlindSpotAgent.exe -Algorithm SHA256` or `Get-FileHash .\BlindSpot-1.0.0-Setup.exe -Algorithm SHA256` with the selected run’s installation step. Each archive also contains `SHA256SUMS.txt` for local integrity checks. The binaries are unsigned.
 
 1. The first scan reads up to 250 recent matching records per query in the past 24 hours. Choose seven days to extend the window. The current session retains earlier records. Closing the app clears the in-memory timeline.
 2. **Blind spots** shows 11 query results across Security, System, Defender and optional Sysmon. Missing, denied, partial and zero-record results differ. The oldest timestamp describes the entire channel. Neither that timestamp nor a successful read proves complete coverage.
@@ -109,7 +115,7 @@ Run `Snapshot.exe` to select a **new** local JSON file. This separate collector 
 
 No dedicated server, cloud account or external API is required. Receiving is opt-in on the administrator PC. The embedded view uses a per-user WebView2 profile. The collector selects event fields and paths, not file contents or process command lines. Exported names, addresses and paths can be sensitive. Keep the unencrypted snapshots and reports in access-controlled storage. Never post them to public issues.
 
-Snapshots contain normalized rows, not original EVTX files. The SHA-256 checksum detects accidental changes. Anyone who edits the payload can recompute it. Preserve original logs separately. The UI holds up to 35,000 records per session (20 MiB row budget) and accepts up to 32 MiB per import. Delay, filtered records, missing permissions, clock skew, path truncation and watcher overflow can affect results. This beta is for evaluation and does not replace endpoint protection.
+Snapshots contain normalized rows, not original EVTX files. The SHA-256 checksum detects accidental changes. Anyone who edits the payload can recompute it. Preserve original logs separately. The UI holds up to 35,000 records per session (20 MiB row budget) and accepts up to 32 MiB per import. Delay, filtered records, missing permissions, clock skew, path truncation and watcher overflow can affect results. BLINDSPOT helps review events. Keep endpoint protection enabled.
 
 See the [development checkpoint](docs/NEXT.md) for verified limits and the next test cases.
 

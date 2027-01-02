@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Use a disposable GitHub-hosted runner for this test.'
 }
-$package = (Resolve-Path 'build\BlindSpot-0.3.0-Setup.exe').Path
+$package = (Resolve-Path 'build\BlindSpot-1.0.0-Setup.exe').Path
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\OlympusBlindSpot'
 if (Test-Path $dest) { throw 'Unexpected existing installation' }
 $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -29,7 +29,7 @@ function Assert-Registration([bool]$present) {
     $entry = $registry.OpenSubKey($registration)
     try {
         if ($present) {
-            if (!$entry -or $entry.GetValue('DisplayVersion') -ne '0.3.0' -or
+            if (!$entry -or $entry.GetValue('DisplayVersion') -ne '1.0.0' -or
                 $entry.GetValue('Publisher') -ne 'OLYMPUS' -or
                 $entry.GetValue('UninstallString') -ne ('"' + $uninstall + '"')) {
                 throw 'Invalid per-user registration'
@@ -71,7 +71,7 @@ function Assert-BusyProfile([string]$role) {
 Assert-InstalledFiles
 foreach ($name in @('BlindSpot.exe','BlindSpotAgent.exe','Snapshot.exe')) {
     $assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $dest $name))
-    if ($assembly.Version.ToString() -ne '0.3.0.6' -or $assembly.ProcessorArchitecture -ne 'Amd64') {
+    if ($assembly.Version.ToString() -ne '1.0.0.0' -or $assembly.ProcessorArchitecture -ne 'Amd64') {
         throw "Unexpected Windows build version or processor architecture in $name"
     }
 }
@@ -96,6 +96,23 @@ Write-Host 'Installed file hashes and both launches verified.'
 $stateRoot = Join-Path $env:LOCALAPPDATA 'OlympusBlindSpot\Private'
 $marker = Join-Path $stateRoot ('synthetic-' + [Guid]::NewGuid())
 [IO.File]::WriteAllText($marker,'synthetic marker')
+# Use only the pinned, published Beta 6 setup on the disposable Windows runner.
+# Exercise a rollback and an upgrade without touching any real installation.
+$old = Join-Path $env:RUNNER_TEMP ('BlindSpot-Beta6-' + [guid]::NewGuid() + '.exe')
+Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases/download/v0.3.0-beta.6/BlindSpot-0.3.0-Setup.exe' -OutFile $old
+if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne '5e67302f81164b347b27c3c115619080a6d80e1473aa5df262ea5b0cfcf237fe') {
+    throw 'Unexpected Beta 6 installer'
+}
+$rollback = Start-Process -FilePath $old -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+if ($rollback.ExitCode -ne 0 -or [Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString() -ne '0.3.0.6' -or
+    [IO.File]::ReadAllText($marker) -ne 'synthetic marker' -or (Test-LoginEntry)) {throw 'Rollback failed'}
+$upgrade = Start-Process -FilePath $package -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+if ($upgrade.ExitCode -ne 0 -or [IO.File]::ReadAllText($marker) -ne 'synthetic marker' -or (Test-LoginEntry)) {
+    throw 'Upgrade failed'
+}
+Assert-InstalledFiles
+Assert-Registration $true
+Write-Host '1.0.0 -> Beta 6 -> 1.0.0 installer round trip preserved profile marker and startup choice.'
 $repair = Start-Process -FilePath $package -ArgumentList '/S' -PassThru -Wait
 if ($repair.ExitCode -ne 0) { throw 'Repair failed after both processes closed' }
 Assert-InstalledFiles
@@ -182,5 +199,5 @@ function Save-Checksums([string]$base, [string[]]$paths) {
     [IO.File]::WriteAllLines((Join-Path $base 'SHA256SUMS.txt'),[string[]]$lines,[Text.Encoding]::ASCII)
 }
 $portable = @(Get-ChildItem 'build\app' -File | Sort-Object Name | ForEach-Object { 'app/' + $_.Name })
-Save-Checksums -base (Resolve-Path build).Path -paths (@('BlindSpot-0.3.0-Setup.exe') + $portable)
+Save-Checksums -base (Resolve-Path build).Path -paths (@('BlindSpot-1.0.0-Setup.exe') + $portable)
 Save-Checksums -base $agentDir -paths @('BlindSpotAgent.exe','AGENT.txt','LICENSE','NOTICE')

@@ -1,5 +1,11 @@
 # BLINDSPOT changes
 
+## [1.0.0](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases/tag/v1.0.0) · Desktop release
+
+- Preserve the replay cutoff across host filters. Keep newer coverage when a delayed batch arrives. Avoid attributing events to truncated account names.
+- Return overlapping archive pages in event order and drain pending file events on normal exit with saved history enabled.
+- Finish native report and snapshot writes before publication. Test failed exports, sign-in attribution and installer rollback. See [validation and limitations](docs/VALIDATION.md).
+
 Dates follow GitHub publication times in UTC. Each version links to its original notes and downloads.
 
 ## Unreleased on main

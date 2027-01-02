@@ -115,6 +115,11 @@ with sync_playwright() as p:
         el('[data-action=close]').click()
     el('#seek').evaluate("(e)=>{e.value=Date.parse('2026-01-01T03:45:00Z');e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}")
     assert el('#stats strong').all_inner_texts()[1:3]==['48','1']
+    # A host filter is not a request to jump from the replay to the present.
+    el('#host').select_option('PC-03')
+    assert page.evaluate("cursor===Date.parse('2026-01-01T03:45:00Z') && display.every(r=>Date.parse(r.time)<=cursor)")
+    el('#host').select_option('')
+    assert el('#stats strong').all_inner_texts()[1:3]==['48','1']
     el('nav [data-action=reports]').click()
     assert el('.case-report .trace-step').count()==1
     with page.expect_download() as cutoff:el('[data-action=report]').click()

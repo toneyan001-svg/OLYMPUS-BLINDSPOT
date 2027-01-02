@@ -36,15 +36,19 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $common = @('/nologo','/optimize+','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Drawing.dll',
   '/r:System.Windows.Forms.dll','/r:System.Xml.Linq.dll','/r:System.Core.dll','/r:build\app\Microsoft.Web.WebView2.Core.dll',
   '/r:build\app\Microsoft.Web.WebView2.WinForms.dll','/resource:build\app\Viewer.html,index.html',
-  '/r:System.Security.dll','/r:System.Runtime.Serialization.dll','src\LocalStore.cs','src\Lan.cs','src\Receipts.cs','src\TeamDesktop.cs','src\ArchiveDesktop.cs','src\ArchiveDb.cs','src\EventArchive.cs','src\Collector.cs','src\Desktop.cs','src\Events.cs')
+  '/r:System.Security.dll','/r:System.Runtime.Serialization.dll','src\LocalStore.cs','src\Lan.cs','src\Receipts.cs','src\TeamDesktop.cs','src\ArchiveDesktop.cs','src\ArchiveDb.cs','src\EventArchive.cs','src\Collector.cs','src\Desktop.cs','src\Events.cs','src\ExportFile.cs')
 & $csc /codepage:65001 /langversion:5 /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpot.exe @common
 Check-Result
-& $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:exe /win32icon:build\olympus.ico /out:build\app\Snapshot.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\SnapshotTool.cs
+& $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:exe /win32icon:build\olympus.ico /out:build\app\Snapshot.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll src\Events.cs src\Collector.cs src\SnapshotTool.cs src\ExportFile.cs
 Check-Result
 $agentSources = @('/r:System.Security.dll','/r:System.Runtime.Serialization.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Xml.Linq.dll','src\Events.cs','src\Collector.cs','src\LocalStore.cs','src\Lan.cs','src\Outbox.cs','src\SignIn.cs','src\Agent.cs')
 & $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /optimize+ /target:winexe /win32icon:build\olympus.ico /out:build\app\BlindSpotAgent.exe /resource:LICENSE,OLYMPUS.LICENSE /resource:NOTICE,OLYMPUS.NOTICE @agentSources
 Check-Result
 if ($Test) {
+    & $csc /codepage:65001 /langversion:5 /nologo /platform:x64 /out:build\export-test.exe src\ExportFile.cs tests\Export.cs
+    Check-Result
+    & .\build\export-test.exe
+    Check-Result
     $snapshot = Join-Path $env:TEMP ("BlindSpot-" + [Guid]::NewGuid() + ".json")
     try {
         & .\build\app\Snapshot.exe $snapshot
@@ -90,7 +94,7 @@ if ($Setup) {
     & "$([Environment]::GetFolderPath('ProgramFilesX86'))\NSIS\makensis.exe" @defines packaging\setup.nsi
     Check-Result
     if ($signing) {
-        $setupName = 'BlindSpot-0.3.0-Setup.exe'
+        $setupName = 'BlindSpot-1.0.0-Setup.exe'
         & .\packaging\authenticode.ps1 -Thumbprint $SigningThumbprint -FilePath "build\$setupName"
         # Emit a manifest only after every signature and timestamp passed.
         $paths = @($setupName) + @(Get-ChildItem build\app -File | Sort-Object Name | ForEach-Object { 'app/' + $_.Name })

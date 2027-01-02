@@ -1,6 +1,6 @@
 # BLINDSPOT roadmap
 
-**Available in [Public Beta 6](CHANGELOG.md)**　Review sign-ins, trace evidence across hosts, inspect file activity and export a case. The [browser demo](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en) uses invented events.
+**Available in [1.0.0](CHANGELOG.md)**　Review sign-ins, trace evidence across hosts, inspect file activity and export a case. The [browser demo](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en) uses invented events. See [desktop validation and upgrade instructions](docs/VALIDATION.md).
 
 ## Next checks
 
@@ -10,7 +10,7 @@
 | Can reviewers tell evidence from coincidence? | Review a labeled set of routine admin tasks, reused sign-in IDs and unrelated users with the same local name. Publish counts of missed and misleading links with synthetic examples. |
 | Can the console stay usable over a month? | Measure disk use, memory and replay latency over a real 35-day run. Report local retention settings and distinguish this run from the virtual calendar test. |
 
-## Before a stable release
+## Before wider deployment
 
 Keep the optional lab service separate until its access controls and recovery behavior have been reviewed. Verify install, upgrade, rollback and removal on clean PCs. Document any independent review and Windows signing evidence alongside the files they cover. See the [test checkpoint](docs/NEXT.md), [review plan](docs/REVIEW.md) and [verification guide](docs/SIGNING.md).
 

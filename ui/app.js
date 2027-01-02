@@ -73,7 +73,8 @@ function render(){
   const machines=s.hosts.filter(h=>!host||h.host===host);
   const checks=machines.flatMap(h=>h.checks);
   pool=s.rows.filter(r=>!host||host===r.host);
-  if(cursor!==null && (!pool.length || cursor>=Date.parse(pool.at(-1).time))) cursor=null;
+  // Filtering a frozen replay must never reveal later evidence, even if
+  // the selected host has no rows yet or has stopped reporting.
   const past=pool.filter(r=>cursor===null||Date.parse(r.time)<=cursor);
   leads=Model.investigate(past);
   const q=query.trim().toLowerCase();
@@ -115,7 +116,8 @@ function renderTime(){
     target.querySelectorAll('.bar').forEach((b,i)=>b.classList.toggle('future',Number(el.min)+i/79*(el.max-el.min)>pos));
     return;
   }
-  const min=Date.parse(pool[0].time),max=Date.parse(pool.at(-1).time),span=max-min;
+  const min=Math.min(Date.parse(pool[0].time),cursor??Infinity);
+  const max=Math.max(Date.parse(pool.at(-1).time),cursor??-Infinity),span=max-min;
   const buckets=Array.from({length:80},()=>({n:0,hot:false}));
   for(const r of pool){
     const b=buckets[Math.floor(79*(Date.parse(r.time)-min)/(span||1))];
@@ -128,6 +130,7 @@ function renderTime(){
   // Keep the same range element during a drag so it retains pointer capture.
   $('seek').oninput=e=>{
     halt(); cursor=Number(e.target.value);
+    if(cursor>=Date.parse(pool.at(-1).time))cursor=null;
     dragging=true;render();
   };
   $('seek').onchange=()=>{dragging=false;render();};
@@ -369,10 +372,12 @@ function play(){
   if(playId){halt();render();return;}
   if(!pool.length)return;
   const first=Date.parse(pool[0].time), last=Date.parse(pool.at(-1).time);
-  if(last===first)return;
+  if(cursor!==null&&cursor>=last){cursor=null;render();return;}
+  if(last===first){cursor=null;render();return;}
   if(cursor===null)cursor=first;
+  const increment=Math.ceil((last-Math.min(first,cursor))/80);
   playId=setInterval(()=>{
-    cursor+=Math.ceil((last-first)/80);
+    cursor+=increment;
     if(cursor>=last){halt();cursor=null;}
     render();
   },160);
@@ -589,7 +594,7 @@ $('scan').onclick=run;
 $('live').onclick=()=>{live=!live;if(live)run();render();};
 $('period').onchange=run;
 $('lang').onchange=e=>{lang=e.target.value;render();};
-$('host').onchange=e=>{halt();host=e.target.value;cursor=null;limit=60;render();};
+$('host').onchange=e=>{halt();host=e.target.value;limit=60;render();};
 $('kind').onchange=e=>{kind=e.target.value;limit=60;render();};
 $('query').oninput=e=>{query=e.target.value;limit=60;render();};
 $('clear').onclick=()=>{reset();render();};
@@ -597,6 +602,7 @@ native?.addEventListener('message',({data:m})=>{
   const s=sessions.local;
   try{
     if(handleArchive(m)||handleTeam(m))return;
+    if(m.type==='finishHistory'){persist();send('history:finished');return;}
     if(m.type==='hash'){pendingHashes.get(m.id)?.(m.value);pendingHashes.delete(m.id);return;}
     if(m.type==='scan'||m.type==='remote'){
       const remote=m.type==='remote';

@@ -3,6 +3,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Leave empty for checks only. Enter v1.0.0 to publish the tested desktop release.'
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -18,6 +24,8 @@ jobs:
           python -m unittest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test tests/model.test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/session-matrix.js
       - name: Build and verify local event queries and WebView2
         shell: powershell
         run: .\packaging\build.ps1 -Test
@@ -36,9 +44,9 @@ jobs:
       - name: Package tested binaries only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: BlindSpot-0.3.0-Windows-x64
+          name: BlindSpot-1.0.0-Windows-x64
           path: |
-            build/BlindSpot-0.3.0-Setup.exe
+            build/BlindSpot-1.0.0-Setup.exe
             build/SHA256SUMS.txt
             build/app/
           if-no-files-found: error
@@ -46,7 +54,7 @@ jobs:
       - name: Package separately tested workstation agent
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: BlindSpotAgent-0.3.0-Windows-x64
+          name: BlindSpotAgent-1.0.0-Windows-x64
           path: build/standalone/
           if-no-files-found: error
           retention-days: 14
@@ -64,7 +72,7 @@ jobs:
       - name: Package the separate service for isolated lab evaluation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: BlindSpotService-0.3.0-Lab-x64
+          name: BlindSpotService-1.0.0-Lab-x64
           path: |
             build/service/BlindSpotService.exe
             build/service/SERVICE.md
@@ -139,12 +147,12 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  public-beta:
+  desktop-release:
     needs: [verify, service, viewer, server-core-checks, demo]
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository == 'toneyan001-svg/OLYMPUS-BLINDSPOT' &&
-      startsWith(github.event.head_commit.message, 'Publish BLINDSPOT 0.3.0 Public Beta 6')
+      inputs.release_tag == 'v1.0.0'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -160,31 +168,31 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" -n BlindSpot-0.3.0-Windows-x64 -D desktop
-          gh run download "$GITHUB_RUN_ID" -n BlindSpotAgent-0.3.0-Windows-x64 -D agent
+          gh run download "$GITHUB_RUN_ID" -n BlindSpot-1.0.0-Windows-x64 -D desktop
+          gh run download "$GITHUB_RUN_ID" -n BlindSpotAgent-1.0.0-Windows-x64 -D agent
           for folder in desktop agent; do
             (cd "$folder" && tr -d '\r' < SHA256SUMS.txt | sha256sum --strict -c -)
           done
           cmp desktop/app/BlindSpotAgent.exe agent/BlindSpotAgent.exe
-          cp desktop/BlindSpot-0.3.0-Setup.exe .
+          cp desktop/BlindSpot-1.0.0-Setup.exe .
           cp agent/BlindSpotAgent.exe .
-          (cd desktop && zip -q ../BlindSpot-0.3.0-Windows-x64.zip -@ < <(cut -c67- SHA256SUMS.txt | tr -d '\r'; echo SHA256SUMS.txt))
-          (cd agent && zip -q ../BlindSpotAgent-0.3.0-Windows-x64.zip BlindSpotAgent.exe AGENT.txt LICENSE NOTICE SHA256SUMS.txt)
+          (cd desktop && zip -q ../BlindSpot-1.0.0-Windows-x64.zip -@ < <(cut -c67- SHA256SUMS.txt | tr -d '\r'; echo SHA256SUMS.txt))
+          (cd agent && zip -q ../BlindSpotAgent-1.0.0-Windows-x64.zip BlindSpotAgent.exe AGENT.txt LICENSE NOTICE SHA256SUMS.txt)
           cp desktop/app/Viewer.html BlindSpot-Viewer.html
           cp desktop/app/LICENSE desktop/app/NOTICE .
-          sha256sum BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip > SHA256SUMS.txt
+          sha256sum BlindSpot-1.0.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip > SHA256SUMS.txt
       - name: Attest all public downloads with GitHub Actions
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            BlindSpot-0.3.0-Setup.exe
+            BlindSpot-1.0.0-Setup.exe
             BlindSpotAgent.exe
             BlindSpot-Viewer.html
             LICENSE
             NOTICE
-            BlindSpot-0.3.0-Windows-x64.zip
-            BlindSpotAgent-0.3.0-Windows-x64.zip
+            BlindSpot-1.0.0-Windows-x64.zip
+            BlindSpotAgent-1.0.0-Windows-x64.zip
             SHA256SUMS.txt
       - name: Verify build provenance before publishing and check all downloads
         shell: bash
@@ -195,40 +203,25 @@ jobs:
           PROVENANCE_URL: ${{ steps.provenance.outputs.attestation-url }}
         run: |
           set -euo pipefail
-          for asset in BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip SHA256SUMS.txt; do
+          for asset in BlindSpot-1.0.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip SHA256SUMS.txt; do
             gh attestation verify "$asset" --bundle "$ATTESTATION" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/windows.yml" \
               --source-digest "$GITHUB_SHA" --source-ref refs/heads/main --deny-self-hosted-runners
           done
-          cat > notes.md <<'NOTES'
-          BLINDSPOT for Windows x64 is a public test build. The files are unsigned. Install the console on one administrator PC. Each authorized workstation needs only BlindSpotAgent.exe and a separate private invitation. Compare the full fingerprint before approving. Sign-in startup is optional and off by default.
-
-          [Investigate 47 failed sign-ins in the browser](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/) · [Русский](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru) · [Հայերեն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy)
-
-          ### What changed in Beta 6
-
-          - **Session review.** Identical local usernames on two PCs are no longer enough to suggest a connection. A reused sign-in ID stops attribution to the earlier session. The timeline treats simultaneous events consistently and flags interruptions in logging.
-          - **File review.** [Compare two bulk renames](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=en&case=files) using 40 synthetic events. See which paths, folders and file types triggered a review in a 30-second window. Counts cover the full matching set even when the report shows only 20 examples.
-          - **Reports.** The technical report includes file counts. The management summary omits filenames, extensions and device names. Matching a filename pattern alone cannot establish a compromise.
-
-          [Сравнить два переименования](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=ru&case=files) · [Համեմատել երկու անվանափոխություն](https://toneyan001-svg.github.io/OLYMPUS-BLINDSPOT/?lang=hy&case=files)
-
-          GitHub build provenance is available for all downloads. The Windows executables still lack an Authenticode publisher signature.
-
-          The archive and parser have synthetic checks on Windows Server runners. Full Windows Server support remains unverified. The fleet checks use 10, 50 and 100 synthetic profiles with ten loopback workers. No physical network benchmark or independent security audit has been performed. The optional pre-sign-in service is a separate lab prototype and is not included in these release files.
-
-          Requires .NET Framework 4.8. The console also requires WebView2. Use only on a trusted LAN. The ten-client test runs on one isolated host. Multi-day and physical network validation remain open.
-          NOTES
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/RELEASE-1.0.0.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > notes.md
+          grep -q 'BLINDSPOT 1.0.0' notes.md
           echo >> notes.md
-          echo "[Build provenance]($PROVENANCE_URL) · [Verify a download](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/SIGNING.md)" >> notes.md
-          echo >> notes.md
-          echo "[Инструкция на русском](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/LAN-RU.md) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> notes.md
-          gh release create v0.3.0-beta.6 --prerelease --target "$GITHUB_SHA" \
-            --title "BLINDSPOT 0.3.0 Public Beta 6" --notes-file notes.md \
-            BlindSpot-0.3.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip SHA256SUMS.txt
+          echo "[Build provenance]($PROVENANCE_URL) · [Windows checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) · [Verification guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/SIGNING.md)" >> notes.md
+          gh release create v1.0.0 --draft --target "$GITHUB_SHA" --title "BLINDSPOT 1.0.0" --notes-file notes.md \
+            BlindSpot-1.0.0-Setup.exe BlindSpotAgent.exe BlindSpot-Viewer.html LICENSE NOTICE *.zip SHA256SUMS.txt
           mkdir downloaded
-          gh release download v0.3.0-beta.6 --dir downloaded
+          gh release download v1.0.0 --dir downloaded
           (cd downloaded && sha256sum --strict --check ../SHA256SUMS.txt)
           cmp SHA256SUMS.txt downloaded/SHA256SUMS.txt
-          test "$(gh release view v0.3.0-beta.6 --json isPrerelease --jq .isPrerelease)" = "true"
-          echo "Verified prerelease downloads from $GITHUB_SHA"
+          test "$(find downloaded -maxdepth 1 -type f | wc -l)" = 8
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit v1.0.0 --draft=false --prerelease=false --latest
+          test "$(gh release view v1.0.0 --json isPrerelease --jq .isPrerelease)" = "false"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" --jq .object.sha)" = "$GITHUB_SHA"
+          echo "Verified desktop release from $GITHUB_SHA"

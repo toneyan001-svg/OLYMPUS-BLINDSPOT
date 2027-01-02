@@ -14,12 +14,12 @@ Keep real logs, invitations, network addresses, screenshots of live systems, tok
 
 ## Scope and response
 
-We focus on the current public beta and the default branch. Include the affected version even if it is older. The maintainer reviews the report privately, may ask follow-up questions in the advisory and coordinates fixes and disclosure with the reporter. There is no guaranteed response time or bounty for this channel.
+We focus on the current desktop release and the default branch. Include the affected version even if it is older. The maintainer reviews the report privately, may ask follow-up questions in the advisory and coordinates fixes and disclosure with the reporter. There is no guaranteed response time or bounty for this channel.
 
 Use only your own isolated environment and synthetic events. This policy grants no permission to test third-party services or other people's devices.
 
 ## Checking a download
 
-Read the [build verification guide](docs/SIGNING.md) before using a beta. The release notes identify unsigned test builds. Separate Windows agents, remote connections and the optional service require explicit authorization.
+Read the [build verification guide](docs/SIGNING.md) before installing. The release notes identify unsigned Windows binaries. Separate Windows agents, remote connections and the optional service require explicit authorization.
 
 For ordinary issues with the sample case, [send demo feedback](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/issues/new?template=demo.yml).

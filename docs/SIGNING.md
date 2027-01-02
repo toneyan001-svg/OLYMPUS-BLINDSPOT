@@ -1,21 +1,21 @@
 # Verify a BLINDSPOT download
 
-Starting with 0.3.0 Public Beta 5, the Windows workflow creates [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for the installer, agent, offline HTML viewer, both ZIP files and SHA256SUMS.txt. Windows Publisher remains unverified in this beta. Use these files only on an authorized test system.
+Starting with 0.3.0 Public Beta 5, the Windows workflow creates [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for the installer, agent, offline HTML viewer, both ZIP files and SHA256SUMS.txt. The 1.0.0 release also covers LICENSE and NOTICE. Windows Publisher remains unverified in 1.0.0. Use these files only on an authorized test system.
 
 ## Verify before running
 
-With a current, authenticated GitHub CLI, open PowerShell in the download directory. Substitute the name of any one of the six downloads. Compare the displayed source commit to the tag on the intended [release](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases).
+With a current, authenticated GitHub CLI, open PowerShell in the download directory. Substitute the name of any one of the eight downloads. Compare the displayed source commit to the tag on the intended [release](https://github.com/toneyan001-svg/OLYMPUS-BLINDSPOT/releases).
 
 ```powershell
 $repo = "toneyan001-svg/OLYMPUS-BLINDSPOT"
-$file = ".\BlindSpot-0.3.0-Setup.exe"
+$file = ".\BlindSpot-1.0.0-Setup.exe"
 gh attestation verify $file --repo $repo --signer-workflow "$repo/.github/workflows/windows.yml" --source-ref refs/heads/main --deny-self-hosted-runners
 if ($LASTEXITCODE) { throw "Cannot confirm the origin of this download." }
 Get-FileHash -Algorithm SHA256 -LiteralPath $file
 Get-AuthenticodeSignature -LiteralPath $file | Select-Object Status, SignerCertificate
 ```
 
-For a specific revision, append `--source-digest <full-commit-SHA>` to the verification command. Compare the file hash to SHA256SUMS.txt for that release. Stop on a mismatch. A valid attestation identifies the build workflow and source revision. It does not establish safety, replace code review or change the Windows signature status. Expect `NotSigned` for the Beta 5 executables. Leave SmartScreen enabled.
+For a specific revision, append `--source-digest <full-commit-SHA>` to the verification command. Compare the file hash to SHA256SUMS.txt for that release. Stop on a mismatch. A valid attestation identifies the build workflow and source revision. It does not establish safety, replace code review or change the Windows signature status. Expect `NotSigned` for the 1.0.0 executables. Leave SmartScreen enabled.
 
 ## Проверка в Windows
 

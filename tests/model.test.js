@@ -3,6 +3,31 @@ const assert=require('node:assert/strict');
 const m=require('../ui/model');
 const sample=m.demo();
 const session={...sample,format:'olympus-v1',demo:false};
+test('invalid watcher IDs and whitespace-only paths never produce a file burst',()=>{
+  const files=changedNames();
+  const bursts=rows=>m.investigate(rows).filter(a=>a.rule==='burst').length;
+  assert.equal(bursts(files),1);
+  assert.equal(bursts(files.map(r=>({...r,code:4625}))),0);
+  assert.equal(bursts([...files.slice(0,19),{...files[19],detail:'   '}]),0);
+});
+test('late host updates preserve the latest channel checks and accumulated gap markers',()=>{
+  const earlier={...sample.hosts[0],queueGap:true,checks:[]};
+  const latest={...sample.hosts[0],at:'2027-01-02T00:00:00.000Z',watchGap:true};
+  const result=m.combineHost(latest,earlier);
+  assert.equal(result.at,latest.at);
+  assert.deepEqual(result.checks,latest.checks);
+  assert.ok(result.queueGap&&result.watchGap);
+});
+test('a truncated account cannot establish a user or device link',()=>{
+  const account='TEAM\\'+'x'.repeat(379);
+  assert.equal(account.length,384);
+  const rows=sample.rows.map(r=>m.normalize({...r,account}));
+  const a=rows[47],lead={rule:'manual',r:a,evidence:[a]};
+  const review=m.follow(rows,lead);
+  assert.equal(review.candidates,0);
+  assert.equal(m.findings(review).local.length,0);
+  assert.equal(m.investigate(rows).filter(x=>x.rule==='sequence').length,0);
+});
 test('ordered correlation and replay cutoff',()=>{
   assert.equal(sample.rows.length,54);
   assert.equal(m.investigate(sample.rows)[1].evidence.length,48);
@@ -17,7 +42,7 @@ test('correlation requires all identifiers and a short interval',()=>{
   }
 });
 test('distinct paths and a single host are required for a burst',()=>{
-  const changes=Array.from({length:20},(_,n)=>({...sample.rows[0],channel:'FileSystemWatcher',kind:'changed',detail:'File'+n}));
+  const changes=Array.from({length:20},(_,n)=>({...sample.rows[0],channel:'FileSystemWatcher',code:0,kind:'changed',detail:'File'+n}));
   assert.equal(m.investigate(changes)[0].rule,'burst');
   assert.equal(m.investigate(changes.map(r=>({...r,detail:'same'}))).length,0);
   changes[19].host='other'; assert.equal(m.investigate(changes).length,0);

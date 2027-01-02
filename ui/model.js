@@ -69,7 +69,8 @@ const Model = (() => {
   function combineHost(old,next,importing=false){
     if(!old)return next;
     assert(old.host===next.host);
-    const result={...(importing&&old.at>=next.at?old:next)};
+    // A delayed batch can add events and gaps but must not roll coverage back.
+    const result={...(old.at>next.at||(importing&&old.at===next.at)?old:next)};
     for(const k of ['queueGap','watchGap'])if(old[k]||next[k])result[k]=true;
     for(const k of ['rowLimitAt','byteLimitAt']){
       const latest=[old[k],next[k]].filter(Boolean).sort().pop();
@@ -146,6 +147,9 @@ const Model = (() => {
   }
   const boundary=r=>r.channel==='System'&&((r.kind==='start'&&r.code===6005)||(r.kind==='stop'&&r.code===6006));
   const accountKey=r=>{
+    // Native collection caps strings at 384 UTF-16 units (383 before a
+    // surrogate pair). Two different identities can share this prefix.
+    if(r.account.length>=383)return '';
     const name=r.account.trim().toLowerCase();
     const user=name.slice(name.lastIndexOf('\\')+1).trim();
     return !user||user==='-'?'':name;
@@ -311,7 +315,8 @@ const Model = (() => {
         const signal=filenameSignal(buckets.get(key),item,t);
         if(signal)alert('suffix',r,signal.evidence,null,signal.window);
       }
-      if (['changed','renamed','created'].includes(r.kind) && r.channel==='FileSystemWatcher' && r.detail) {
+      if (['changed','renamed','created'].includes(r.kind) && r.channel==='FileSystemWatcher' &&
+          r.code===0 && r.detail.trim()) {
         if(!files.has(r.host)) files.set(r.host,{q:[],paths:new Map(),head:0});
         const state=files.get(r.host);
         const path=r.detail.toLowerCase().replaceAll('/','\\');

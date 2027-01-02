@@ -94,6 +94,13 @@ class ArchiveTests {
             Check(corrupt,"damaged content");
             a.Erase();
             Check(!File.Exists(file),"erase");
+            var overlap=new EventArchive(file);
+            var interleaved=Batch(0,6);
+            overlap.Update(Now,7,interleaved.Where((r,i)=>i%2==0).ToArray());
+            overlap.Update(Now,0,interleaved.Where((r,i)=>i%2==1).ToArray());
+            Check(overlap.Read(Now,Start,1).rows.Select(r=>r.record).SequenceEqual(interleaved.Select(r=>r.record)),
+                "overlapping page times are returned in event order");
+            overlap.Erase();
             a=new EventArchive(file,10000,1);
             Check(a.Update(Now,30,Batch(1,1)).rows==0,"byte bound");
             Console.WriteLine("Archive OK: 36500 unique rows, retries, restart, UTC, expiry, limits, corruption, erase.");

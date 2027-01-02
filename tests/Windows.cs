@@ -82,6 +82,14 @@ namespace Olympus {
             TeamRequest("team:forget");
             return privateStore.Read("history")==null&&privateStore.Read("receiver-times")==null;
         }
+        internal void PendingAtExit() {
+            TeamRequest("team:remember");
+            archive.Update(DateTime.UtcNow,7);
+            archiving=true;
+            pending.Add(new Row {host=Environment.MachineName,channel="FileSystemWatcher",
+                detail="last-write-test.txt",record="exit-check",kind="changed",
+                time=DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ",CultureInfo.InvariantCulture)});
+        }
         internal async Task<bool> TestDelivery(Snapshot sample,string root) {
             StartReceiver(IPAddress.Loopback,0);
             var invitation=hub.Invite("SYNTH-01","192.168.0.10");
@@ -291,10 +299,21 @@ class WindowsTest {
                 if(map!="true")code=7;
                 Console.WriteLine("Interactive case map and five answers "+map);
             }
+            if(code==0)app.PendingAtExit();
             app.Close();
         };
         poll.Start();
-        try { Application.Run(app); }
+        try {
+            Application.Run(app);
+            if(code==0){
+                var profile=new LocalStore(root);
+                var checkpoint=profile.Read("history");
+                if(checkpoint==null||!Encoding.UTF8.GetString(checkpoint).Contains("last-write-test.txt")||
+                    new EventArchive(profile.ArchivePath).Update(DateTime.UtcNow).rows!=1)
+                    throw new InvalidDataException("Last watcher update lost during exit");
+                Console.WriteLine("Last pending file event reached history and the archive before shutdown.");
+            }
+        }
         finally {if(Directory.Exists(root))Directory.Delete(root,true);}
         return code;
     }

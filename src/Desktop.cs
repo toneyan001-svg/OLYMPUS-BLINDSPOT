@@ -14,7 +14,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("BLINDSPOT")]
 [assembly: AssemblyCompany("OLYMPUS")]
-[assembly: AssemblyVersion("0.3.0.6")]
+[assembly: AssemblyVersion("1.0.0.0")]
 
 namespace Olympus {
     sealed partial class Desktop:Form {
@@ -28,7 +28,7 @@ namespace Olympus {
         long sequence;
         const string Ui="https://olympus.invalid/index.html";
         internal Action<string> Diagnostic=delegate {};
-        const string Title="BLINDSPOT 0.3.0 Beta 6";
+        const string Title="BLINDSPOT 1.0.0";
         [STAThread]
         static void Main() {
             Application.EnableVisualStyles();
@@ -53,7 +53,39 @@ namespace Olympus {
             Shown+=Initialize;
             flush.Tick+=(s,e)=>Flush();
             SetupTeam();
-            FormClosing+=(s,e)=>{flush.Stop(); StopWatcher(); CloseTeam();};
+            FormClosing+=BeforeClose;
+        }
+
+        // The watcher queues up to 1.2 s of events. Post its tail before a
+        // barrier on the same WebView, so the final store message arrives
+        // before CloseTeam commits history and drains the archive worker.
+        readonly Timer closeTimer=new Timer{Interval=8000};
+        bool draining,drained;
+        void BeforeClose(object sender,FormClosingEventArgs e) {
+            if(e.Cancel||closing)return;
+            flush.Stop();
+            StopWatcher();
+            if(!drained&&e.CloseReason==CloseReason.UserClosing&&
+                receipts.Enabled&&!receipts.Blocked&&view.CoreWebView2!=null) {
+                e.Cancel=true;
+                if(draining)return;
+                draining=true;
+                closeTimer.Tick+=(s,t)=>FinishDrain();
+                closeTimer.Start();
+                try {
+                    Flush();
+                    Send(new {type="finishHistory"});
+                } catch(Exception) { BeginInvoke(new Action(FinishDrain)); }
+                return;
+            }
+            closeTimer.Dispose();
+            CloseTeam();
+        }
+        void FinishDrain() {
+            if(!draining||drained||closing||IsDisposed)return;
+            drained=true;
+            closeTimer.Stop();
+            Close();
         }
 
         async void Initialize(object sender,EventArgs e) {
@@ -106,7 +138,11 @@ namespace Olympus {
         }
 
         async void Receive(string message) {
-            if(IsDisposed||Disposing||message==null) return;
+            if(IsDisposed||Disposing||closing||message==null) return;
+            if(message=="history:finished"){FinishDrain();return;}
+            if(draining&&!message.StartsWith("store:",StringComparison.Ordinal)&&
+                !message.StartsWith("receipt:",StringComparison.Ordinal)&&
+                !message.StartsWith("reject:",StringComparison.Ordinal))return;
             try {
                 if(CountRequest(message)||ArchiveRequest(message)||TeamRequest(message)) return;
                 if(message=="scan1"||message=="scan7") {
@@ -114,6 +150,7 @@ namespace Olympus {
                     scanning=true;
                     try {
                         var snapshot=await Task.Run(()=>Collector.Scan(message=="scan7"?7:1));
+                        if(draining||closing||IsDisposed)return;
                         Send(new {type="scan",snapshot});
                         ArchiveRows(snapshot.rows);
                         Diagnostic("Snapshot sent");
@@ -148,7 +185,7 @@ namespace Olympus {
                             if(save.ShowDialog(this)!=DialogResult.OK) return;
                             if(!String.Equals(Path.GetExtension(save.FileName),"."+ext,StringComparison.OrdinalIgnoreCase))
                                 throw new InvalidDataException();
-                            File.WriteAllText(save.FileName,message.Substring(summary?6:5),new UTF8Encoding(false));
+                            ExportFile.Save(save.FileName,message.Substring(summary?6:5),File.Exists(save.FileName));
                             Send(new {type="saved"});
                         }
                     }
@@ -169,13 +206,15 @@ namespace Olympus {
                 };
                 watcher.Created+=Change; watcher.Changed+=Change; watcher.Deleted+=Change;
                 watcher.Renamed+=Change;
-                watcher.Error+=(s,e)=>{lock(gate) dropped=true;};
+                watcher.Error+=(s,e)=>{lock(gate) if(s==watcher)dropped=true;};
                 watcher.EnableRaisingEvents=true;
                 Send(new {type="folder",path});
             }
         }
         void StopWatcher() {
-            if(watcher!=null) { watcher.Dispose(); watcher=null; }
+            FileSystemWatcher old;
+            lock(gate){old=watcher;watcher=null;}
+            if(old!=null)old.Dispose();
         }
         void Change(object sender,FileSystemEventArgs e) {
             lock(gate) {
@@ -196,8 +235,8 @@ namespace Olympus {
                 if(pending.Count==0&&!dropped) return;
                 rows=pending.ToArray(); pending.Clear(); gap=dropped; dropped=false;
             }
-            Send(new {type="files",host=Environment.MachineName,rows,gap});
             ArchiveRows(rows);
+            Send(new {type="files",host=Environment.MachineName,rows,gap});
         }
     }
 }
